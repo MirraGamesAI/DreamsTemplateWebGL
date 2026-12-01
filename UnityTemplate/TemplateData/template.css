@@ -199,23 +199,23 @@ svg, canvas, img {
     100% { transform: translate(0px, 0px) rotate(0deg) scale(1); }
 }
 
-/* The star rides the same path and scale, and spins one extra full turn clockwise, slowing into place. Every keyframe
-   keeps the same function list, so the angle interpolates numerically across the whole 400 degrees. */
+/* The star rides the same path and scale, and spins an extra half turn clockwise, slowing into place. Every keyframe
+   keeps the same function list, so the angle interpolates numerically across the whole 220 degrees. */
 .dreams-cutout-star {
     animation-name: dreams-cutout-star;
 }
 
 @keyframes dreams-cutout-star {
-    0% { transform: translate(-54.8px, 58.4px) rotate(-400deg) scale(0.28); }
-    14.29% { transform: translate(-54.8px, 58.4px) rotate(-400deg) scale(0.28); }
-    21.14% { transform: translate(-44.1px, 42.84px) rotate(-311.48deg) scale(0.439); }
-    28% { transform: translate(-34.79px, 30.58px) rotate(-237.08deg) scale(0.573); }
-    35.71% { transform: translate(-25.74px, 20.25px) rotate(-168.75deg) scale(0.696); }
-    44.29% { transform: translate(-17.39px, 12.23px) rotate(-109.85deg) scale(0.802); }
-    54.57% { transform: translate(-9.75px, 6.15px) rotate(-59.55deg) scale(0.893); }
-    65.71% { transform: translate(-4.3px, 2.5px) rotate(-25.6deg) scale(0.954); }
-    78.57% { transform: translate(-1.06px, 0.59px) rotate(-6.25deg) scale(0.989); }
-    89.71% { transform: translate(-0.12px, 0.06px) rotate(-0.69deg) scale(0.999); }
+    0% { transform: translate(-54.8px, 58.4px) rotate(-220deg) scale(0.28); }
+    14.29% { transform: translate(-54.8px, 58.4px) rotate(-220deg) scale(0.28); }
+    21.14% { transform: translate(-44.1px, 42.84px) rotate(-171.31deg) scale(0.439); }
+    28% { transform: translate(-34.79px, 30.58px) rotate(-130.39deg) scale(0.573); }
+    35.71% { transform: translate(-25.74px, 20.25px) rotate(-92.81deg) scale(0.696); }
+    44.29% { transform: translate(-17.39px, 12.23px) rotate(-60.42deg) scale(0.802); }
+    54.57% { transform: translate(-9.75px, 6.15px) rotate(-32.75deg) scale(0.893); }
+    65.71% { transform: translate(-4.3px, 2.5px) rotate(-14.08deg) scale(0.954); }
+    78.57% { transform: translate(-1.06px, 0.59px) rotate(-3.44deg) scale(0.989); }
+    89.71% { transform: translate(-0.12px, 0.06px) rotate(-0.38deg) scale(0.999); }
     100% { transform: translate(0px, 0px) rotate(0deg) scale(1); }
 }
 
