@@ -830,6 +830,8 @@ const checks = {
             { label: "missing zips", query: "nozip=1", zip: false, quiet: true, allow404: true },
             { label: "no DecompressionStream", query: "nonce=yt3Nonce", zip: true, quiet: true, inflate: true },
             { label: "development build", query: "DEVELOPMENT_PLAYER=true", zip: true, quiet: false },
+            // Unity 6.6 names progressive data files after their URLs, so they stay file paths answered from memory.
+            { label: "progressive", query: "PROGRESSIVE_ASSET_LOADING=true&nonce=yt3Nonce", zip: true, quiet: true, progressive: true },
         ];
         for (const item of cases) {
             const caseLabel = `${name} ${item.label}`;
@@ -863,6 +865,7 @@ const checks = {
                     flag: window.mirraYouTubeFirstFrameSent === true,
                     dataUrl: window.fakeUnity && window.fakeUnity.config ? String(window.fakeUnity.config.dataUrl) : "no engine",
                     codeUrl: window.fakeUnity && window.fakeUnity.config ? String(window.fakeUnity.config.codeUrl) : "no engine",
+                    dataLists: window.fakeUnity && window.fakeUnity.config ? JSON.stringify([window.fakeUnity.config.primaryDataUrls, window.fakeUnity.config.secondaryDataUrls]) : "no engine",
                     running: window.unityGameInstance && window.unityGameInstance.Module.frames > 0,
                 };
             });
@@ -871,7 +874,12 @@ const checks = {
             const outside = requests.filter((url) => !url.startsWith(base) && !url.startsWith("blob:") && !url.startsWith("data:"));
             if (!state.running) fail(`${caseLabel}: game not running`);
             if (state.firstCount !== 1 || state.readyCount !== 1 || state.first < 0 || state.first > state.ready || !state.flag) fail(`${caseLabel}: platform calls ${state.calls.join(", ")}`);
-            if (item.zip) {
+            if (item.progressive) {
+                const zips = ["/Build/fake.data.zip", "/Build/fake.secondary.data.zip", "/Build/fake.wasm.zip"];
+                const plain = ["/Build/fake.data", "/Build/fake.secondary.data", "/Build/fake.wasm"];
+                if (zips.some((zip) => !paths.includes(zip)) || plain.some((file) => paths.includes(file))) fail(`${caseLabel}: build requests ${paths.join(", ")}`);
+                if (state.dataLists !== JSON.stringify([["Build/fake.data"], ["Build/fake.secondary.data"]]) || state.codeUrl !== "Build/fake.wasm") fail(`${caseLabel}: file URLs changed ${state.dataLists} ${state.codeUrl}`);
+            } else if (item.zip) {
                 if (!paths.includes("/Build/fake.data.zip") || !paths.includes("/Build/fake.wasm.zip") || paths.includes("/Build/fake.data") || paths.includes("/Build/fake.wasm")) fail(`${caseLabel}: build requests ${paths.join(", ")}`);
                 if (!state.dataUrl.startsWith("blob:") || !state.codeUrl.startsWith("blob:")) fail(`${caseLabel}: unzipped files not published as blobs ${state.dataUrl} ${state.codeUrl}`);
             } else if (!paths.includes("/Build/fake.data") || !paths.includes("/Build/fake.wasm") || state.dataUrl !== "Build/fake.data") {

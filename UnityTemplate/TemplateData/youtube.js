@@ -574,16 +574,20 @@
     }
 
     // Blob URLs work with every version of the Unity loader. Where the page policy refuses to fetch them, the same files
-    // are answered from memory under their build paths instead.
-    async function publish(files) {
+    // are answered from memory under their build paths instead. Progressive loading always takes the second way:
+    // Unity 6.6 names each data file in its virtual file system after its URL, so the URLs must stay the file paths.
+    // Requests are matched by absolute URL, however the loader resolves the path.
+    async function publish(files, keepUrls) {
         const unzipped = files.filter((file) => file.blob);
         if (!unzipped.length) return files.map((file) => file.url);
-        if (await canFetchBlobUrls()) return files.map((file) => file.blob ? URL.createObjectURL(file.blob) : file.url);
+        if (!keepUrls && await canFetchBlobUrls()) return files.map((file) => file.blob ? URL.createObjectURL(file.blob) : file.url);
 
-        const blobs = new Map(unzipped.map((file) => [file.url, file.blob]));
+        const absolute = (url) => new URL(url, document.baseURI).href;
+        const blobs = new Map(unzipped.map((file) => [absolute(file.url), file.blob]));
         const nativeFetch = window.fetch;
         window.fetch = function (resource) {
-            const blob = typeof resource === "string" ? blobs.get(resource) : undefined;
+            const url = typeof resource === "string" ? resource : resource && resource.url;
+            const blob = url ? blobs.get(absolute(url)) : undefined;
             if (!blob) return nativeFetch.apply(window, arguments);
             return Promise.resolve(new Response(blob, { headers: { "Content-Type": blob.type, "Content-Length": String(blob.size) } }));
         };
@@ -614,7 +618,7 @@
         })));
         files.forEach((file, index) => { file.blob = blobs[index]; });
 
-        const urls = await publish(files);
+        const urls = await publish(files, dataLists.length > 0);
         const entries = {};
         files.forEach((file, index) => {
             if (file.key === "dataUrl" || file.key === "codeUrl") entries[file.key] = urls[index];
