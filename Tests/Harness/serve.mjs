@@ -9,7 +9,8 @@
 // Like Unity, a custom variable exists only when it is set; an unset one is undefined, not empty. unity=2022 switches
 // the built-in variables from the Unity 6.6 set to the 2022.3 set.
 // Lower-case keys drive the fake engine, read by fake-loader.js: stall, fail (download | engine), hideAfter, safety,
-// speed (bytes per second), size (data bytes).
+// speed (bytes per second), size (data bytes), nozip (every Build/*.zip answers 404), nonce (every page script tag gets
+// this nonce and the page a policy that runs only scripts carrying it, as YouTube serves the page).
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -149,7 +150,14 @@ function servePage(response, query) {
     const overrides = {};
     if (query.has("safety")) overrides.safetyTimeoutMs = Number(query.get("safety"));
     if (Object.keys(overrides).length) html = html.replace("</head>", `<script>window.dreamsTemplateOverrides = ${JSON.stringify(overrides)};</script>\n</head>`);
-    response.writeHead(200, { "Content-Type": contentTypes[".html"], "Cache-Control": "no-store" });
+    const headers = { "Content-Type": contentTypes[".html"], "Cache-Control": "no-store" };
+    // YouTube serves the page with a nonce on every script tag and a policy that runs only scripts carrying it.
+    const nonce = query.get("nonce");
+    if (nonce) {
+        html = html.replace(/<script(?=[\s>])/g, `<script nonce="${nonce}"`);
+        headers["Content-Security-Policy"] = `script-src 'nonce-${nonce}' 'wasm-unsafe-eval'`;
+    }
+    response.writeHead(200, headers);
     response.end(html);
 }
 
@@ -167,7 +175,7 @@ function handle(request, response) {
     if (pathname.startsWith("/Build/")) {
         const name = pathname.slice("/Build/".length);
         const isZip = name.endsWith(".zip");
-        const bytes = fileBytes(isZip ? name.slice(0, -4) : name, pageQuery);
+        const bytes = isZip && pageQuery.has("nozip") ? null : fileBytes(isZip ? name.slice(0, -4) : name, pageQuery);
         if (!bytes) {
             response.writeHead(404, { "Content-Type": "text/plain" });
             return response.end("not found");

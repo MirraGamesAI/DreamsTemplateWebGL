@@ -1,7 +1,7 @@
 ### Dreams Template 1.0.0 Plan
 
-- Status: In progress (15/25 tasks complete | Next: E1)
-- Total Estimate: 21h 15m (Remaining: 8h 10m)
+- Status: In progress (17/25 tasks complete | Next: F1)
+- Total Estimate: 21h 15m (Remaining: 6h 10m)
 - Goal: Replace MirraGamesTemplate and MirraYoutubePlayablesTemplate with one Dreams-branded Unity WebGL template in `UnityTemplate/` that builds unchanged on Unity 2022.3 LTS through 6.7+, boots on every portal of the publishing checklist, adapts to resize and rotation within the same frame, and shows a calm, text-free, progress-driven loading screen. Universal mode ships at most 72 KB of template files (24 KB gzip), makes no request outside the build except the portal SDK script, and leaves zero running animations once the game is shown.
 
 ### Stack
@@ -165,17 +165,19 @@
 
 ### E. YouTube Mode (Depends on: D | Est: 2h)
 
-- [ ] E1. Port the YouTube lifecycle gate (Depends on: D3 | Est: 45m)
+- [x] E1. Port the YouTube lifecycle gate (Depends on: D3 | Est: 45m)
   - Context: Invariant 13: J8 (everything stops on pause), I5 (platform mute wins), from the YouTube template `playablesLifecycle.js` with unchanged semantics.
   - Scope & Entry: `Scope: UnityTemplate/TemplateData/`, `Entry: youtube.js` (new)
   - Action: Port the input, audio, main-loop and network gates and `window.playablesLifecycle`; wire `preMainLoop` and `attachUnity` from the boot when YouTube mode is on.
   - Verify: Playwright on the `youtube` build with `https://www.youtube.com/game_api/v1` routed to a local mock that sets `IN_PLAYABLES_ENV` and exposes pause, resume and audio switches: after pause no `requestAnimationFrame` frame advances Unity, every audio context is suspended and new `fetch` calls wait; after resume all continue; audio off sets master gain 0.
+  - Note: Passes. `TemplateData/youtube.js` part 1 is `playablesLifecycle.js` of `7370051` with unchanged semantics (`window.playablesLifecycle` frozen, same gates); the boot passes `preMainLoop` and calls `attachUnity`. Shared assertions in `Tests/Tools/youtube-lifecycle.mjs` (init script `recordAudio` records audio contexts and the master gains connected to a destination). `checks.mjs youtube` and `browser-checks.mjs youtube` pass in all 3 engines; on the real engine of 2022.3.62f3 and 6000.6.7f1 the probe frame count holds through a 0.65 s pause, both audio contexts (the engine one and a test one) go from running to suspended and back, a canvas press during pause never arrives, a fetch made during pause finishes only after resume, and audio off and on sets every master gain to 0 and 1. The Windows WebKit build has no Web Audio, so audio is checked in Chromium and Firefox only.
 
-- [ ] E2. Port zipped build files and YouTube hooks (Depends on: E1 | Est: 1h 15m)
+- [x] E2. Port zipped build files and YouTube hooks (Depends on: E1 | Est: 1h 15m)
   - Context: Invariants 13, 17: zipped `.data` and `.wasm`, inflate fallback, progressive files, CSP nonce, `firstFrameReady` and `gameReady`, error reporting.
   - Scope & Entry: `Scope: UnityTemplate/`, `Entry: TemplateData/youtube.js`, `TemplateData/inflate.js` (new, from `TemplateData/rawInflate.js` of the YouTube template)
   - Action: Port download with progress and retries, zip central-directory reader, native and fallback inflate, blob URL or fetch-shim publishing, HTTP 404 fallback to the plain file, nonce patch, `firstFrameReady` after first loader paint, `gameReady` wrapper that hides the loader, `health.logError`, console silencing outside development builds.
   - Verify: the mocked `youtube` build on 2022.3.62f3 and 6000.6.7f1 starts in Chromium, WebKit and Firefox; with `DecompressionStream` deleted by an init script it still starts through `inflate.js`; the mock records `firstFrameReady` before `gameReady`, exactly once each; network log shows no request outside the build except the routed SDK URL.
+  - Note: Passes. `youtube.js` part 2 exposes `window.dreamsYouTube` (`prepareBuild`, `hideLoaderOnGameReady`, `notifyFirstFrameReady`, `logError`) and patches `document.createElement` with the nonce of its own script tag. `firstFrameReady` is wrapped to run once whoever calls it first (page, game or SDK) and sets `window.mirraYouTubeFirstFrameSent`; the page sends it after two animation frames or 100 ms, whichever comes first (a zero-size frame may throttle animation frames); the `gameReady` wrapper sends `firstFrameReady` first if needed, then hides the loader. `prepareBuild` runs while the loader script loads, downloads `<file>.zip` of `dataUrl` (or every primary and secondary progressive URL) and `codeUrl` with combined progress into the download stage, 3 attempts with `cache: reload` on retries, an HTTP 404 resolves to the plain file; Unity progress then drives the engine stage only. YouTube `cacheControl` and `logError` on load failure are wired in `template.js`; release builds silence `console.log`, `info` and `debug` inline in the YouTube head block (`#if` on `DEVELOPMENT_PLAYER`). Harness: `serve.mjs` gained `nonce` (nonce on every script tag plus `script-src nonce`) and `nozip`; `checks.mjs youtube` covers zips under the nonce policy, missing zips, no `DecompressionStream`, a development build, the call order and no outside request, in all 3 engines; disabling the nonce patch makes the policy block the loader script, and the check fails. Real builds (`serve-folder.mjs` option `nonce`): 4.4 to 7.5 s to the scene including the 2 s probe content stage, `inflate.js` requested only without `DecompressionStream`.
 
 ### F. Packaging and Verification (Depends on: E | Est: 4h)
 

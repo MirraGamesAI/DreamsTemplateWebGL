@@ -40,6 +40,10 @@
     </script>
 #if typeof YOUTUBE_PLAYABLES != "undefined" && /^(true|1)$/i.test(String(YOUTUBE_PLAYABLES))
     <script src="TemplateData/youtube.js"></script>
+#if !(typeof DEVELOPMENT_PLAYER != "undefined" && DEVELOPMENT_PLAYER)
+    <!-- Release builds keep the console to warnings and errors: every message costs memory and time on YouTube. -->
+    <script>console.log = console.info = console.debug = function () { };</script>
+#endif
 #endif
 #if typeof PAGE_TITLE != "undefined" && String(PAGE_TITLE).length > 0
     <title>{{{ PAGE_TITLE }}}</title>

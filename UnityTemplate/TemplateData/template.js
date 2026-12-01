@@ -534,6 +534,27 @@
         view.noteProgress();
     }
 
+    // YouTube mode helpers from TemplateData/youtube.js. The loader leaves with gameReady, and firstFrameReady follows
+    // the first paint of the loader; a frame that paints nothing yet (zero size, throttled) still sends it within 100 ms.
+    var youtube = settings.youtube ? window.dreamsYouTube || null : null;
+    if (youtube && pageLoader) {
+        safely("YouTube gameReady", function () { youtube.hideLoaderOnGameReady(pageLoader); });
+        safely("YouTube firstFrameReady", function () {
+            var sent = false;
+            var send = function () {
+                if (sent) return;
+                sent = true;
+                safely("YouTube firstFrameReady", youtube.notifyFirstFrameReady);
+            };
+            requestAnimationFrame(function () { requestAnimationFrame(send); });
+            setTimeout(send, 100);
+        });
+    }
+
+    function reportError() {
+        if (youtube) youtube.logError();
+    }
+
     function loadScript(url) {
         return new Promise(function (resolve, reject) {
             var script = document.createElement("script");
@@ -564,19 +585,24 @@
         unityConfig.showBanner = function (message, type) {
             if (type !== "error") return console.warn(message);
             console.error(message);
-            if (!isStarted()) loader.fail();
+            if (isStarted()) return;
+            loader.fail();
+            reportError();
         };
         // Without this handler Unity reports a runtime error with alert(), which portals forbid. A runtime error never
         // covers a running game.
         unityConfig.errorHandler = function (message, filename, lineno) {
             console.error(message, filename, lineno);
-            if (settings.youtube) {
-                safely("YouTube logError", function () {
-                    if (window.ytgame && window.ytgame.health) window.ytgame.health.logError();
-                });
-            }
+            reportError();
             return true;
         };
+        // YouTube keeps the YouTube template rule: build files arrive as blob URLs and are never cached again, hashed
+        // bundles come from the cache without revalidation, everything else (like the catalog) is fetched fresh.
+        if (settings.youtube) {
+            unityConfig.cacheControl = function (url) {
+                return /\.bundle$/.test(url) && !/catalog\.bundle$/.test(url) ? "immutable" : "no-store";
+            };
+        }
         // Replaces Unity's own printErr, which prints every engine message as an error, and keeps its hint for a
         // server that breaks WebAssembly streaming.
         unityConfig.printErr = function (message) {
@@ -609,10 +635,17 @@
         var lifecycle = settings.youtube ? window.playablesLifecycle : null;
         if (lifecycle) unityConfig.preMainLoop = lifecycle.preMainLoop;
 
-        return loadScript(unity.loaderUrl).then(function () {
+        // YouTube: the zipped .data and .wasm download first, with the page's own progress, while the loader script loads.
+        var prepared = youtube ? youtube.prepareBuild(unity, function (value) { loader.setStage("download", value); }).then(function (entries) {
+            Object.keys(entries).forEach(function (key) { unityConfig[key] = entries[key]; });
+        }) : Promise.resolve();
+
+        return Promise.all([prepared, loadScript(unity.loaderUrl)]).then(function () {
             if (typeof window.createUnityInstance !== "function") throw new Error("The Unity loader did not define createUnityInstance: " + unity.loaderUrl);
-            // Unity reports 0 to 0.9 for the download and 1 once the engine runs.
             return window.createUnityInstance(canvas, unityConfig, function (value) {
+                // Unpacked YouTube files load from memory, so Unity's whole progress is the engine stage.
+                if (youtube) return loader.setStage("engine", value);
+                // Unity reports 0 to 0.9 for the download and 1 once the engine runs.
                 loader.setStage("download", value / 0.9);
                 if (value >= 1) loader.setStage("engine", 1);
             });
@@ -625,6 +658,7 @@
         }).catch(function (error) {
             console.error("[Dreams template] The game failed to load:", error);
             loader.fail();
+            reportError();
         });
     }
 

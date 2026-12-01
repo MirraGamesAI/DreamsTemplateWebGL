@@ -344,3 +344,289 @@
         };
     }
 })();
+
+// Build files and platform calls of YouTube mode, used by template.js: zipped .data and .wasm, the script nonce,
+// firstFrameReady, gameReady and error reports. Nothing is fetched from another domain: YouTube Playables forbids it.
+(function () {
+    "use strict";
+
+    const game = window.ytgame && window.ytgame.game;
+
+    // YouTube's content security policy runs only scripts that carry the page nonce. YouTube adds it to the tags of
+    // index.html; scripts created from code, like the engine scripts the Unity loader adds, get it here.
+    (function applyScriptNonce() {
+        const current = document.currentScript || document.querySelector("script[nonce]");
+        const nonce = current && (current.nonce || current.getAttribute("nonce"));
+        if (!nonce) return;
+        const nativeCreateElement = document.createElement;
+        document.createElement = function (tagName) {
+            const element = nativeCreateElement.apply(this, arguments);
+            if (typeof tagName === "string" && tagName.toLowerCase() === "script" && !element.nonce) element.nonce = nonce;
+            return element;
+        };
+    })();
+
+    // Exactly once, whoever calls it first: this page, the game or the SDK. MirraSDK5 skips its own call when the flag
+    // is set.
+    (function wrapFirstFrameReady() {
+        if (!game || typeof game.firstFrameReady !== "function") return;
+        const nativeFirstFrameReady = game.firstFrameReady;
+        try {
+            game.firstFrameReady = function () {
+                if (window.mirraYouTubeFirstFrameSent) return undefined;
+                window.mirraYouTubeFirstFrameSent = true;
+                return nativeFirstFrameReady.apply(game, arguments);
+            };
+        } catch (error) {
+            console.warn(error);
+        }
+    })();
+
+    function notifyFirstFrameReady() {
+        if (!game || typeof game.firstFrameReady !== "function" || window.mirraYouTubeFirstFrameSent) return;
+        try {
+            game.firstFrameReady();
+        } catch (error) {
+            console.error(error);
+        }
+    }
+
+    // YouTube keeps its own spinner until gameReady, and no loading screen may stay up past that call, so the page
+    // loader leaves with it. firstFrameReady always comes first.
+    function hideLoaderOnGameReady(pageLoader) {
+        if (!game || typeof game.gameReady !== "function") return;
+        const nativeGameReady = game.gameReady;
+        try {
+            game.gameReady = function () {
+                notifyFirstFrameReady();
+                pageLoader.hide();
+                return nativeGameReady.apply(game, arguments);
+            };
+        } catch (error) {
+            console.warn(error);
+        }
+    }
+
+    // Best effort; YouTube rate limits it on its side.
+    function logError() {
+        const health = window.ytgame && window.ytgame.health;
+        try {
+            if (health && typeof health.logError === "function") health.logError();
+        } catch (error) {
+            console.error(error);
+        }
+    }
+
+    function loadScript(url) {
+        return new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            script.src = url;
+            script.onload = () => resolve();
+            script.onerror = () => reject(new Error("Failed to load " + url));
+            document.head.appendChild(script);
+        });
+    }
+
+    // A retry skips the browser cache, which may hold the damaged response. A missing zip resolves to null.
+    async function fetchWithProgress(url, onProgress, isRetry) {
+        const response = await fetch(url, isRetry ? { cache: "reload" } : undefined);
+        if (response.status === 404) return null;
+        if (!response.ok) throw new Error("Download failed " + url + ": " + response.status + " " + response.statusText);
+
+        const declaredSize = Number(response.headers.get("Content-Length")) || 0;
+        if (!response.body) {
+            const whole = new Uint8Array(await response.arrayBuffer());
+            onProgress(whole.length, whole.length);
+            return whole;
+        }
+
+        const reader = response.body.getReader();
+        const chunks = [];
+        let received = 0;
+        for (;;) {
+            const step = await reader.read();
+            if (step.done) break;
+            chunks.push(step.value);
+            received += step.value.length;
+            onProgress(received, Math.max(declaredSize, received));
+        }
+
+        const bytes = new Uint8Array(received);
+        let offset = 0;
+        for (const chunk of chunks) {
+            bytes.set(chunk, offset);
+            offset += chunk.length;
+        }
+        onProgress(received, received);
+        return bytes;
+    }
+
+    // Reads the zip central directory to find the entry, its compression method and where its data starts.
+    function findZipEntry(bytes, fileName) {
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        let end = -1;
+        for (let index = bytes.length - 22; index >= Math.max(0, bytes.length - 65557); index--) {
+            if (view.getUint32(index, true) === 0x06054b50) {
+                end = index;
+                break;
+            }
+        }
+        if (end < 0) throw new Error("Not a zip archive: " + fileName);
+
+        const decoder = new TextDecoder();
+        const count = view.getUint16(end + 10, true);
+        let offset = view.getUint32(end + 16, true);
+        let fallback = null;
+
+        for (let index = 0; index < count; index++) {
+            if (offset + 46 > bytes.length || view.getUint32(offset, true) !== 0x02014b50) break;
+            const nameLength = view.getUint16(offset + 28, true);
+            const extraLength = view.getUint16(offset + 30, true);
+            const commentLength = view.getUint16(offset + 32, true);
+            const name = decoder.decode(bytes.subarray(offset + 46, offset + 46 + nameLength));
+            const localOffset = view.getUint32(offset + 42, true);
+            if (localOffset + 30 > bytes.length) throw new Error("Truncated zip archive: " + fileName);
+            const entry = {
+                method: view.getUint16(offset + 10, true),
+                compressedSize: view.getUint32(offset + 20, true),
+                uncompressedSize: view.getUint32(offset + 24, true),
+                dataOffset: localOffset + 30 + view.getUint16(localOffset + 26, true) + view.getUint16(localOffset + 28, true)
+            };
+            if (name === fileName) return entry;
+            if (!fallback && name.slice(-1) !== "/") fallback = entry;
+            offset += 46 + nameLength + extraLength + commentLength;
+        }
+
+        if (fallback) return fallback;
+        throw new Error("File not found in zip: " + fileName);
+    }
+
+    // Chrome 80 to 102 has DecompressionStream but throws on the "deflate-raw" format.
+    function supportsRawDeflateStream() {
+        if (typeof DecompressionStream !== "function") return false;
+        try {
+            new DecompressionStream("deflate-raw");
+            return true;
+        } catch (error) {
+            return false;
+        }
+    }
+
+    // Inflates with the native DecompressionStream, or with TemplateData/inflate.js where "deflate-raw" is missing or
+    // fails. The engine never gets a partly inflated file: the size is checked.
+    async function unzipToBlob(bytes, fileName, mimeType) {
+        const entry = findZipEntry(bytes, fileName);
+        const data = bytes.subarray(entry.dataOffset, entry.dataOffset + entry.compressedSize);
+        if (data.length !== entry.compressedSize) throw new Error("Truncated zip archive: " + fileName);
+
+        if (entry.method === 0) return new Blob([data], { type: mimeType });
+        if (entry.method !== 8) throw new Error("Unsupported zip compression method " + entry.method + ": " + fileName);
+
+        let blob = null;
+        if (supportsRawDeflateStream()) {
+            try {
+                const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+                blob = await new Response(stream).blob();
+                if (blob.size !== entry.uncompressedSize) blob = null;
+            } catch (error) {
+                console.warn(error);
+                blob = null;
+            }
+        }
+        if (!blob) {
+            if (typeof window.rawInflate !== "function") await loadScript("TemplateData/inflate.js");
+            const inflated = window.rawInflate(data, entry.uncompressedSize);
+            if (inflated.length !== entry.uncompressedSize) throw new Error("Damaged zip entry: " + fileName);
+            blob = new Blob([inflated]);
+        }
+        return blob.slice(0, blob.size, mimeType);
+    }
+
+    // A dropped connection or a damaged response is tried 3 times before the load fails. A build without the zip
+    // (HTTP 404) uses the plain file, which the Unity loader downloads itself.
+    async function downloadFile(file, onProgress) {
+        const attempts = 3;
+        for (let attempt = 1; ; attempt++) {
+            try {
+                const bytes = await fetchWithProgress(file.url + ".zip", onProgress, attempt > 1);
+                if (!bytes) {
+                    onProgress(1, 1);
+                    return null;
+                }
+                return await unzipToBlob(bytes, file.url.split("/").pop(), file.type);
+            } catch (error) {
+                if (attempt >= attempts) throw error;
+                console.warn("Attempt " + attempt + " of " + attempts + " failed for " + file.url + ".zip:", error);
+                await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+            }
+        }
+    }
+
+    async function canFetchBlobUrls() {
+        const url = URL.createObjectURL(new Blob(["blob"]));
+        try {
+            return (await fetch(url)).ok;
+        } catch (error) {
+            return false;
+        } finally {
+            URL.revokeObjectURL(url);
+        }
+    }
+
+    // Blob URLs work with every version of the Unity loader. Where the page policy refuses to fetch them, the same files
+    // are answered from memory under their build paths instead.
+    async function publish(files) {
+        const unzipped = files.filter((file) => file.blob);
+        if (!unzipped.length) return files.map((file) => file.url);
+        if (await canFetchBlobUrls()) return files.map((file) => file.blob ? URL.createObjectURL(file.blob) : file.url);
+
+        const blobs = new Map(unzipped.map((file) => [file.url, file.blob]));
+        const nativeFetch = window.fetch;
+        window.fetch = function (resource) {
+            const blob = typeof resource === "string" ? blobs.get(resource) : undefined;
+            if (!blob) return nativeFetch.apply(window, arguments);
+            return Promise.resolve(new Response(blob, { headers: { "Content-Type": blob.type, "Content-Length": String(blob.size) } }));
+        };
+        return files.map((file) => file.url);
+    }
+
+    // Downloads the zipped .data files (every listed one with progressive loading) and the .wasm with one combined
+    // progress from 0 to 1, and returns the Unity config entries that point at the unzipped files.
+    async function prepareBuild(unity, onProgress) {
+        const files = [];
+        const dataLists = unity.primaryDataUrls ? ["primaryDataUrls", "secondaryDataUrls"] : [];
+        for (const list of dataLists) {
+            for (const url of unity[list] || []) files.push({ key: list, url: url, type: "application/octet-stream" });
+        }
+        if (!dataLists.length && unity.dataUrl) files.push({ key: "dataUrl", url: unity.dataUrl, type: "application/octet-stream" });
+        if (unity.codeUrl) files.push({ key: "codeUrl", url: unity.codeUrl, type: "application/wasm" });
+
+        const loaded = files.map(() => 0);
+        const sizes = files.map(() => 0);
+        const report = () => {
+            const total = sizes.reduce((sum, size) => sum + size, 0);
+            onProgress(total > 0 ? loaded.reduce((sum, size) => sum + size, 0) / total : 0);
+        };
+        const blobs = await Promise.all(files.map((file, index) => downloadFile(file, (done, size) => {
+            loaded[index] = done;
+            sizes[index] = size;
+            report();
+        })));
+        files.forEach((file, index) => { file.blob = blobs[index]; });
+
+        const urls = await publish(files);
+        const entries = {};
+        files.forEach((file, index) => {
+            if (file.key === "dataUrl" || file.key === "codeUrl") entries[file.key] = urls[index];
+            else (entries[file.key] = entries[file.key] || []).push(urls[index]);
+        });
+        return entries;
+    }
+
+    window.dreamsYouTube = Object.freeze({
+        notifyFirstFrameReady: notifyFirstFrameReady,
+        hideLoaderOnGameReady: hideLoaderOnGameReady,
+        logError: logError,
+        prepareBuild: prepareBuild
+    });
+})();

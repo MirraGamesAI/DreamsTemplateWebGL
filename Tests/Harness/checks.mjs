@@ -822,6 +822,68 @@ const checks = {
         console.log(`  youtube ${label}: ${result.contexts} audio contexts, frames ${result.frames.join(" / ")}`);
         if (problems.length) fail(`${label}: ${problems.join("; ")}`);
         await context.close();
+
+        // E2: zipped build files under the YouTube script policy, the platform calls in order, the loader leaving with
+        // gameReady, a quiet console in release builds, the plain-file fallback, the bundled inflate, development builds.
+        const cases = [
+            { label: "zip with nonce", query: "nonce=yt3Nonce", zip: true, quiet: true },
+            { label: "missing zips", query: "nozip=1", zip: false, quiet: true, allow404: true },
+            { label: "no DecompressionStream", query: "nonce=yt3Nonce", zip: true, quiet: true, inflate: true },
+            { label: "development build", query: "DEVELOPMENT_PLAYER=true", zip: true, quiet: false },
+        ];
+        for (const item of cases) {
+            const caseLabel = `${name} ${item.label}`;
+            const caseContext = await browser.newContext({ viewport: { width: 960, height: 540 } });
+            if (item.inflate) await caseContext.addInitScript(() => { delete window.DecompressionStream; });
+            const casePage = await caseContext.newPage();
+            const errors = [];
+            const logs = [];
+            const requests = [];
+            casePage.on("console", (message) => {
+                if (message.type() === "error" && !(item.allow404 && /404|Not Found/i.test(message.text()))) errors.push(message.text());
+                if (message.type() === "log" && message.text() === "dreams-console-probe") logs.push(message.text());
+            });
+            casePage.on("pageerror", (error) => errors.push(error.message));
+            casePage.on("request", (request) => requests.push(request.url()));
+            await casePage.goto(`${base}?YOUTUBE_PLAYABLES=true&stall=200&hideAfter=400&${item.query}`, { waitUntil: "load" });
+            try {
+                await casePage.waitForFunction(() => window.pageLoader && window.pageLoader.state() === "hidden", null, { timeout: 20000 });
+            } catch (error) {
+                fail(`${caseLabel}: loader did not leave with gameReady (${await casePage.evaluate(() => window.pageLoader && window.pageLoader.state())})`);
+            }
+            const state = await casePage.evaluate(() => {
+                console.log("dreams-console-probe");
+                const calls = window.ytgameMock.calls.map((call) => call.name);
+                return {
+                    calls,
+                    first: calls.indexOf("firstFrameReady"),
+                    ready: calls.indexOf("gameReady"),
+                    firstCount: calls.filter((call) => call === "firstFrameReady").length,
+                    readyCount: calls.filter((call) => call === "gameReady").length,
+                    flag: window.mirraYouTubeFirstFrameSent === true,
+                    dataUrl: window.fakeUnity && window.fakeUnity.config ? String(window.fakeUnity.config.dataUrl) : "no engine",
+                    codeUrl: window.fakeUnity && window.fakeUnity.config ? String(window.fakeUnity.config.codeUrl) : "no engine",
+                    running: window.unityGameInstance && window.unityGameInstance.Module.frames > 0,
+                };
+            });
+            await casePage.waitForTimeout(100);
+            const paths = requests.filter((url) => url.startsWith(base)).map((url) => new URL(url).pathname);
+            const outside = requests.filter((url) => !url.startsWith(base) && !url.startsWith("blob:") && !url.startsWith("data:"));
+            if (!state.running) fail(`${caseLabel}: game not running`);
+            if (state.firstCount !== 1 || state.readyCount !== 1 || state.first < 0 || state.first > state.ready || !state.flag) fail(`${caseLabel}: platform calls ${state.calls.join(", ")}`);
+            if (item.zip) {
+                if (!paths.includes("/Build/fake.data.zip") || !paths.includes("/Build/fake.wasm.zip") || paths.includes("/Build/fake.data") || paths.includes("/Build/fake.wasm")) fail(`${caseLabel}: build requests ${paths.join(", ")}`);
+                if (!state.dataUrl.startsWith("blob:") || !state.codeUrl.startsWith("blob:")) fail(`${caseLabel}: unzipped files not published as blobs ${state.dataUrl} ${state.codeUrl}`);
+            } else if (!paths.includes("/Build/fake.data") || !paths.includes("/Build/fake.wasm") || state.dataUrl !== "Build/fake.data") {
+                fail(`${caseLabel}: plain fallback ${paths.join(", ")} ${state.dataUrl}`);
+            }
+            if (paths.includes("/TemplateData/inflate.js") !== !!item.inflate) fail(`${caseLabel}: inflate.js requested ${paths.includes("/TemplateData/inflate.js")}`);
+            if (item.quiet === (logs.length > 0)) fail(`${caseLabel}: console.log ${logs.length ? "printed" : "silent"}`);
+            if (outside.length) fail(`${caseLabel}: requests outside the build ${outside.join(", ")}`);
+            if (errors.length) fail(`${caseLabel}: ${errors.join("; ")}`);
+            console.log(`  youtube ${caseLabel}: ${state.calls.join(" > ")}`);
+            await caseContext.close();
+        }
     },
 };
 
