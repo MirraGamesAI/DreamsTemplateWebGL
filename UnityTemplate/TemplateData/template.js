@@ -150,10 +150,21 @@
         var fill = loader.querySelector(".dreams-bar-fill");
         var color = loader.querySelector(".dreams-bar-color");
         var retry = document.getElementById("dreams-retry");
+        var cutout = loader.querySelector(".dreams-logo-cutout");
         var startedAt = performance.now();
-        // The star lands 0.25 s + 65% of 2.3 s after the first paint; the closing twinkle waits for it.
-        var landingMs = settings.reducedMotion ? 0 : 1750;
+        // The star-shaped hole lands 1.75 s after the first style pass; the closing twinkle waits for it.
+        var landingMs = settings.reducedMotion || !settings.showLogo ? 0 : 1750;
         var closing = null;
+
+        // Resolves when the hole has landed: on the flight animation itself where the browser exposes it, else on time.
+        function landed() {
+            var bound = delay(Math.max(0, landingMs - (performance.now() - startedAt)) + 500);
+            var animations = landingMs && cutout && cutout.getAnimations ? cutout.getAnimations() : [];
+            if (!animations.length) return delay(Math.max(0, landingMs - (performance.now() - startedAt)));
+            return Promise.race([bound, Promise.all(animations.map(function (animation) {
+                return animation.finished.catch(noop);
+            }))]);
+        }
 
         // Bar position as drawn right now, read from the running transition, from 0 to 1.
         function visible() {
@@ -179,8 +190,7 @@
             // Twinkle, reveal the game, fade the loader out, then remove it. Resolves once the loader is gone.
             close: function () {
                 if (closing) return closing;
-                var wait = Math.max(0, landingMs - (performance.now() - startedAt));
-                closing = delay(wait).then(function () {
+                closing = landed().then(function () {
                     root.classList.add("dreams-finishing");
                     return delay(settings.reducedMotion ? 200 : 450);
                 }).then(function () {

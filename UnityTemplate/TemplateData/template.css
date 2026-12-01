@@ -175,9 +175,32 @@ svg, canvas, img {
     to { opacity: 1; }
 }
 
-/* The star sits on its slot: x 18 to 79.6 and y 18.4 to 79 of the 100 x 101 icon, turning around its center
-   (48.8, 49.6). It flies in from outside the lower left along the swoosh, lands, and fades into the star-shaped
-   negative space, so the resting logo is exactly the brand icon. */
+/* The star-shaped hole travels. The logo is the D with its star area filled, masked by a cut-out of the star outline.
+   The cut-out starts small outside the lower left, rises along the swoosh, turns and grows, and lands on its slot,
+   which leaves exactly the brand icon. Units are the icon's user units; the cut-out turns around the star center
+   (48.8, 49.6). A 0.25 s hold comes first, then 10 ease-out samples of the flight curve over 1.5 s. */
+.dreams-logo-cutout {
+    transform-box: view-box;
+    transform-origin: 48.8px 49.6px;
+    animation: dreams-cutout-flight 1.75s linear both;
+}
+
+@keyframes dreams-cutout-flight {
+    0% { transform: translate(-54.8px, 58.4px) rotate(-40deg) scale(0.28); }
+    14.29% { transform: translate(-54.8px, 58.4px) rotate(-40deg) scale(0.28); }
+    21.14% { transform: translate(-44.1px, 42.84px) rotate(-31.15deg) scale(0.439); }
+    28% { transform: translate(-34.79px, 30.58px) rotate(-23.71deg) scale(0.573); }
+    35.71% { transform: translate(-25.74px, 20.25px) rotate(-16.88deg) scale(0.696); }
+    44.29% { transform: translate(-17.39px, 12.23px) rotate(-10.98deg) scale(0.802); }
+    54.57% { transform: translate(-9.75px, 6.15px) rotate(-5.96deg) scale(0.893); }
+    65.71% { transform: translate(-4.3px, 2.5px) rotate(-2.56deg) scale(0.954); }
+    78.57% { transform: translate(-1.06px, 0.59px) rotate(-0.63deg) scale(0.989); }
+    89.71% { transform: translate(-0.12px, 0.06px) rotate(-0.07deg) scale(0.999); }
+    100% { transform: translate(0px, 0px) rotate(0deg) scale(1); }
+}
+
+/* A light in the star's shape over its slot, shown only for the twinkle when loading completes. The slot is x 18 to
+   79.6 and y 18.4 to 79 of the 100 x 101 icon. */
 .dreams-star {
     position: absolute;
     top: 18.2178%;
@@ -187,7 +210,6 @@ svg, canvas, img {
     opacity: 0;
     transform-origin: 50% 51.485%;
     pointer-events: none;
-    animation: dreams-star-flight 2.3s linear 0.25s both;
 }
 
 .dreams-star svg {
@@ -197,22 +219,6 @@ svg, canvas, img {
     overflow: visible;
     fill: #FFFFFF;
     filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.9)) drop-shadow(0 0 8px rgba(178, 140, 255, 0.85));
-}
-
-/* Points of the A2 flight curve at ease-out times; the flight ends at 65%, then the light fades into the hole. */
-@keyframes dreams-star-flight {
-    0% { transform: translate(-89.0%, 96.4%) rotate(-40deg) scale(0.28); opacity: 0; }
-    5.2% { transform: translate(-71.6%, 70.7%) rotate(-31.1deg) scale(0.439); opacity: 0.67; }
-    10.4% { transform: translate(-56.5%, 50.5%) rotate(-23.7deg) scale(0.573); opacity: 1; }
-    16.3% { transform: translate(-41.8%, 33.4%) rotate(-16.9deg) scale(0.696); opacity: 1; }
-    22.8% { transform: translate(-28.2%, 20.2%) rotate(-11deg) scale(0.802); opacity: 1; }
-    30.5% { transform: translate(-15.8%, 10.2%) rotate(-6deg) scale(0.893); opacity: 1; }
-    39% { transform: translate(-7%, 4.1%) rotate(-2.6deg) scale(0.954); opacity: 1; }
-    48.8% { transform: translate(-1.7%, 1%) rotate(-0.6deg) scale(0.989); opacity: 1; }
-    57.2% { transform: translate(-0.2%, 0.1%) rotate(-0.1deg) scale(0.999); opacity: 1; }
-    65% { transform: translate(0, 0) rotate(0deg) scale(1); opacity: 1; }
-    72% { transform: translate(0, 0) rotate(0deg) scale(1); opacity: 1; }
-    100% { transform: translate(0, 0) rotate(0deg) scale(1); opacity: 0; }
 }
 
 /* At 100% the star lights up once in its slot before the loader fades. */
@@ -278,8 +284,8 @@ svg, canvas, img {
         opacity: 0.75;
     }
 
-    .dreams-star {
-        animation: dreams-star-glimmer 1.6s ease 0.2s both;
+    .dreams-logo-cutout {
+        animation: none;
     }
 
     .dreams-finishing .dreams-star {

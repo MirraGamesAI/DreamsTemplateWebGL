@@ -1,6 +1,6 @@
 // Harness checks of the loading experience, in Chromium, WebKit and Firefox.
 // Usage: node Tests/Harness/checks.mjs <check ...> [--shots <folder>]
-// Checks: shell (B1).
+// Checks: shell (B1), background (B2), logo (B3), cutout (traveling star hole), progress (B4).
 import path from "node:path";
 import fs from "node:fs";
 import { startServer } from "./serve.mjs";
@@ -11,7 +11,7 @@ const shotsIndex = argv.indexOf("--shots");
 const shots = shotsIndex >= 0 ? argv[shotsIndex + 1] : null;
 const selected = argv.filter((value, index) => !value.startsWith("--") && !(shotsIndex >= 0 && index === shotsIndex + 1));
 if (!selected.length) {
-    console.log("No check named. Checks: shell, background, logo, progress.");
+    console.log("No check named. Checks: shell, background, logo, cutout, progress.");
     process.exit(2);
 }
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -186,6 +186,77 @@ const checks = {
             await shot(page, `logo-${name}-${item.label}`);
             await context.close();
         }
+    },
+
+    // The traveling hole: with every animation paused at chosen times, the star slot is filled before the flight and
+    // empty after it, and the landed logo matches the plain brand D within antialiasing.
+    async cutout({ browser, name, base, fail }) {
+        const { context, page, problems } = await open(browser, base + "?hideAfter=-1&stall=600000", { width: 1280, height: 720 });
+        await page.waitForTimeout(300);
+        const region = await page.evaluate(() => {
+            const rect = document.getElementById("dreams-logo").getBoundingClientRect();
+            return { x: Math.floor(rect.left) - 4, y: Math.floor(rect.top) - 4, width: Math.ceil(rect.width) + 8, height: Math.ceil(rect.height) + 8, slotX: rect.left + rect.width * 0.488, slotY: rect.top + rect.height * 49.6 / 101 };
+        });
+        async function at(time) {
+            await page.evaluate(async (time) => {
+                document.getAnimations().forEach((animation) => animation.pause());
+                const flight = document.querySelector(".dreams-logo-cutout").getAnimations()[0];
+                flight.currentTime = time;
+                await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            }, time);
+            return page.screenshot({ clip: { x: region.x, y: region.y, width: region.width, height: region.height } });
+        }
+        async function measure(first, second) {
+            return page.evaluate(async ({ first, second, slot }) => {
+                async function pixels(base64) {
+                    const image = new Image();
+                    image.src = "data:image/png;base64," + base64;
+                    await image.decode();
+                    const canvas = document.createElement("canvas");
+                    canvas.width = image.width;
+                    canvas.height = image.height;
+                    const context = canvas.getContext("2d");
+                    context.drawImage(image, 0, 0);
+                    return context.getImageData(0, 0, image.width, image.height);
+                }
+                const a = await pixels(first);
+                let brightness = 0;
+                for (let y = slot.y - 2; y <= slot.y + 2; y++) {
+                    for (let x = slot.x - 2; x <= slot.x + 2; x++) {
+                        const index = (y * a.width + x) * 4;
+                        brightness += (a.data[index] + a.data[index + 1] + a.data[index + 2]) / 3 / 25;
+                    }
+                }
+                let differing = 0;
+                if (second) {
+                    const b = await pixels(second);
+                    for (let index = 0; index < a.data.length; index += 4) {
+                        if (Math.abs(a.data[index] - b.data[index]) + Math.abs(a.data[index + 1] - b.data[index + 1]) + Math.abs(a.data[index + 2] - b.data[index + 2]) > 30) differing++;
+                    }
+                }
+                return { brightness, differing, total: a.width * a.height };
+            }, { first: first.toString("base64"), second: second ? second.toString("base64") : null, slot: { x: Math.round(region.slotX - region.x), y: Math.round(region.slotY - region.y) } });
+        }
+
+        const before = await measure(await at(100));
+        const middle = await at(900);
+        if (shots) fs.writeFileSync(path.join(shots, `cutout-${name}-middle.png`), middle);
+        const landed = await at(1750);
+        if (shots) fs.writeFileSync(path.join(shots, `cutout-${name}-landed.png`), landed);
+        await page.evaluate(() => {
+            const shape = document.querySelector(".dreams-logo-body > path");
+            shape.removeAttribute("mask");
+            shape.setAttribute("d", shape.getAttribute("d").replace(/M40\.9246 58\.339[^M]*$/, ""));
+        });
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const reference = await page.screenshot({ clip: { x: region.x, y: region.y, width: region.width, height: region.height } });
+        const after = await measure(landed, reference);
+        if (before.brightness < 100) fail(`${name}: star slot not filled before the flight (brightness ${before.brightness.toFixed(0)})`);
+        if (after.brightness > 70) fail(`${name}: star slot not empty after the flight (brightness ${after.brightness.toFixed(0)})`);
+        if (after.differing > after.total * 0.005) fail(`${name}: landed logo differs from the brand D in ${after.differing} of ${after.total} pixels`);
+        console.log(`  cutout ${name}: slot ${before.brightness.toFixed(0)} -> ${after.brightness.toFixed(0)}, ${after.differing} of ${after.total} pixels differ from the plain D`);
+        for (const problem of problems) fail(`${name}: ${problem}`);
+        await context.close();
     },
 
     // B4: each scenario reaches its end state; the drawn bar, sampled every 50 ms, never moves back; a stall creeps;
