@@ -1,6 +1,6 @@
 // Harness checks of the loading experience, in Chromium, WebKit and Firefox.
 // Usage: node Tests/Harness/checks.mjs <check ...> [--shots <folder>]
-// Checks: shell (B1), background (B2), logo (B3), cutout (comet intro), progress (B4), liveness (B6), boot (D1), guards (D2).
+// Checks: shell (B1), background (B2), logo (B3), cutout (comet intro), progress (B4), liveness (B6), boot (D1), guards (D2), layout (D3).
 import path from "node:path";
 import fs from "node:fs";
 import { startServer } from "./serve.mjs";
@@ -11,7 +11,7 @@ const shotsIndex = argv.indexOf("--shots");
 const shots = shotsIndex >= 0 ? argv[shotsIndex + 1] : null;
 const selected = argv.filter((value, index) => !value.startsWith("--") && !(shotsIndex >= 0 && index === shotsIndex + 1));
 if (!selected.length) {
-    console.log("No check named. Checks: shell, background, logo, cutout, progress, liveness, boot, guards.");
+    console.log("No check named. Checks: shell, background, logo, cutout, progress, liveness, boot, guards, layout.");
     process.exit(2);
 }
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -656,6 +656,145 @@ const checks = {
         });
         if (lock.outcomes.join() !== "settled,returned" || lock.rejections.length || lockProblems.length || lockWarnings.length !== 2) fail(`${name}: refused pointer lock ${JSON.stringify({ ...lock, lockProblems, lockWarnings: lockWarnings.length })}`);
         await refused.close();
+    },
+
+    // D3: the canvas is the expected ratio box, centered inside the container, in the frame of every resize (read by a
+    // ResizeObserver created after the template's, which runs right before paint); the rotate overlay follows
+    // orientation on phones only and never on portals that forbid it; a zero-size container keeps the canvas at 100%.
+    async layout({ browser, name, base, fail }) {
+        const phone = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36";
+        const ipad = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
+        const expectedBox = (width, height, ratio) => {
+            if (!(ratio > 0)) return [width, height];
+            return width / height > ratio ? [Math.round(height * ratio), height] : [width, Math.round(width / ratio)];
+        };
+        // ratio(width, height) gives the expected ratio for a container size, 0 for the full container.
+        const sweeps = [
+            { label: "desktop 16/9", query: "DESKTOP_ASPECT_RATIO=16/9", ratio: () => 16 / 9 },
+            { label: "desktop cap", query: "", ratio: (width, height) => (width / height > 2 ? 2 : 0) },
+            { label: "desktop no cap", query: "DESKTOP_MAX_ASPECT_RATIO=0", ratio: () => 0 },
+            { label: "phone", query: "MOBILE_PORTRAIT_ASPECT_RATIO=9:16&MOBILE_LANDSCAPE_ASPECT_RATIO=16/9", ratio: (width, height) => (height > width ? 9 / 16 : 16 / 9), userAgent: phone, mobile: true },
+            { label: "ipad", query: "MOBILE_LANDSCAPE_ASPECT_RATIO=4/3&DESKTOP_ASPECT_RATIO=16/9", ratio: (width, height) => (height > width ? 0 : 4 / 3), userAgent: ipad, touchPoints: 5 },
+        ];
+        const sizes = [];
+        for (let index = 0; index < 30; index++) {
+            const width = 320 + Math.round(((index * 397) % 1700));
+            const height = 240 + Math.round(((index * 211) % 900));
+            sizes.push(index % 3 === 2 ? [height, width] : [width, height]);
+        }
+        for (const sweep of sweeps) {
+            const label = `${name} ${sweep.label}`;
+            const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, ...(sweep.userAgent ? { userAgent: sweep.userAgent } : {}), ...(sweep.mobile ? { isMobile: name !== "firefox", hasTouch: true } : {}) });
+            if (sweep.touchPoints) await context.addInitScript((points) => Object.defineProperty(Navigator.prototype, "maxTouchPoints", { get: () => points }), sweep.touchPoints);
+            const page = await context.newPage();
+            const problems = [];
+            page.on("console", (message) => { if (message.type() === "error") problems.push(message.text()); });
+            page.on("pageerror", (error) => problems.push(error.message));
+            await page.goto(`${base}?stall=200&${sweep.query}`, { waitUntil: "load" });
+            await page.waitForFunction(() => window.pageLoader.state() === "hidden", null, { timeout: 20000 });
+            const mobile = await page.evaluate(() => window.dreamsTemplate.layout.isMobile);
+            if (mobile !== !!(sweep.mobile || sweep.touchPoints)) fail(`${label}: isMobile ${mobile}`);
+            await page.evaluate(() => {
+                const container = document.getElementById("unity-container");
+                const canvas = document.getElementById("unity-canvas");
+                window.__frames = [];
+                new ResizeObserver(() => {
+                    const outer = container.getBoundingClientRect();
+                    const inner = canvas.getBoundingClientRect();
+                    window.__frames.push({ outer: [outer.x, outer.y, outer.width, outer.height], inner: [inner.x, inner.y, inner.width, inner.height] });
+                }).observe(container);
+            });
+            const started = Date.now();
+            let worst = 0;
+            for (const [width, height] of sizes) {
+                await page.setViewportSize({ width, height });
+                const frame = await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(window.__frames[window.__frames.length - 1])))));
+                const [x, y, outerWidth, outerHeight] = frame.outer;
+                const [innerX, innerY, innerWidth, innerHeight] = frame.inner;
+                const [boxWidth, boxHeight] = expectedBox(outerWidth, outerHeight, sweep.ratio(outerWidth, outerHeight));
+                const centerX = x + (outerWidth - innerWidth) / 2;
+                const centerY = y + (outerHeight - innerHeight) / 2;
+                const error = Math.max(Math.abs(innerWidth - boxWidth), Math.abs(innerHeight - boxHeight), Math.abs(innerX - centerX), Math.abs(innerY - centerY));
+                const outside = innerX < x - 0.5 || innerY < y - 0.5 || innerX + innerWidth > x + outerWidth + 0.5 || innerY + innerHeight > y + outerHeight + 0.5;
+                worst = Math.max(worst, error);
+                if (error > 1 || outside) fail(`${label}: ${width}x${height} container ${outerWidth}x${outerHeight} canvas ${innerWidth}x${innerHeight} at ${innerX},${innerY}, expected ${boxWidth}x${boxHeight}`);
+            }
+            const seconds = (Date.now() - started) / 1000;
+            if (problems.length) fail(`${label}: ${problems.join("; ")}`);
+            console.log(`  layout ${label}: 30 sizes in ${seconds.toFixed(1)} s, worst ${worst.toFixed(2)} px`);
+            await context.close();
+        }
+
+        // The rotate overlay: phones in the wrong orientation only; never on a desktop, on portals that forbid it, on
+        // YouTube, or with both locks set.
+        const overlays = [
+            { label: "portrait-only phone", query: "PORTRAIT_ONLY=true", userAgent: phone, expect: { portrait: false, landscape: true } },
+            { label: "landscape-only phone", query: "LANDSCAPE_ONLY=1", userAgent: phone, expect: { portrait: true, landscape: false } },
+            { label: "desktop", query: "PORTRAIT_ONLY=true", expect: { portrait: false, landscape: false } },
+            // Embedded the way a portal embeds the game: a routed portal page with the game in a full-size frame. The
+            // GameDistribution embed proves the frame setup shows the overlay where it is allowed.
+            { label: "gamedistribution frame", query: "PORTRAIT_ONLY=true", userAgent: phone, portal: "https://html5.gamedistribution.com/test/", expect: { portrait: false, landscape: true } },
+            { label: "crazygames frame", query: "PORTRAIT_ONLY=true", userAgent: phone, portal: "https://www.crazygames.com/game/test", expect: { portrait: false, landscape: false } },
+            { label: "app-id url", query: "PORTRAIT_ONLY=true&app-id=12345", userAgent: phone, expect: { portrait: false, landscape: false } },
+            { label: "youtube", query: "PORTRAIT_ONLY=true&YOUTUBE_PLAYABLES=true", userAgent: phone, expect: { portrait: false, landscape: false }, allow404: true },
+            { label: "both locks", query: "PORTRAIT_ONLY=true&LANDSCAPE_ONLY=true", userAgent: phone, expect: { portrait: false, landscape: false }, warns: true },
+        ];
+        for (const overlay of overlays) {
+            const label = `${name} overlay ${overlay.label}`;
+            const context = await browser.newContext({ viewport: { width: 390, height: 844 }, ...(overlay.userAgent ? { userAgent: overlay.userAgent } : {}) });
+            const page = await context.newPage();
+            const warnings = [];
+            page.on("console", (message) => { if (message.type() === "warning" && message.text().includes("PORTRAIT_ONLY and LANDSCAPE_ONLY")) warnings.push(message.text()); });
+            let target = page;
+            if (overlay.portal) {
+                // The game comes from its own https origin, routed to the harness, as a portal CDN serves it.
+                const gameOrigin = "https://game.dreams-template.test/";
+                await page.route(gameOrigin + "**", async (route) => route.fulfill({ response: await route.fetch({ url: base + route.request().url().slice(gameOrigin.length) }) }));
+                const frameHtml = `<!DOCTYPE html><html><body style="margin:0"><iframe src="${gameOrigin}?stall=200&${overlay.query}" style="position:fixed;left:0;top:0;width:100vw;height:100vh;border:0"></iframe></body></html>`;
+                await page.route(overlay.portal, (route) => route.fulfill({ contentType: "text/html", body: frameHtml }));
+                await page.goto(overlay.portal, { waitUntil: "load" });
+                target = page.frames().find((frame) => frame.url().startsWith(gameOrigin));
+                if (!target) { fail(`${label}: game frame missing`); await context.close(); continue; }
+            } else {
+                await page.goto(`${base}?stall=200&${overlay.query}`, { waitUntil: "load" });
+            }
+            await target.waitForFunction(() => window.dreamsTemplate && window.dreamsTemplate.layout);
+            const referrer = await target.evaluate(() => document.referrer);
+            const shown = {};
+            for (const [orientation, size] of [["portrait", { width: 390, height: 844 }], ["landscape", { width: 844, height: 390 }], ["portrait", { width: 390, height: 844 }]]) {
+                await page.setViewportSize(size);
+                shown[orientation] = await target.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => {
+                    const element = document.getElementById("dreams-rotate");
+                    resolve(!element.hidden && getComputedStyle(element).display !== "none");
+                }))));
+            }
+            if (shown.portrait !== overlay.expect.portrait || shown.landscape !== overlay.expect.landscape) fail(`${label}: shown ${JSON.stringify(shown)}, expected ${JSON.stringify(overlay.expect)}, referrer "${referrer}"`);
+            if (overlay.warns && warnings.length !== 1) fail(`${label}: ${warnings.length} warnings for both locks`);
+            await page.unrouteAll({ behavior: "ignoreErrors" });
+            await context.close();
+        }
+
+        // A container without a size keeps the canvas at 100%, then takes the ratio box when the size arrives.
+        {
+            const label = `${name} zero size`;
+            const { context, page } = await open(browser, `${base}?stall=200&DESKTOP_ASPECT_RATIO=16/9`, { width: 1000, height: 1000 });
+            await page.waitForFunction(() => window.pageLoader.state() === "hidden", null, { timeout: 20000 });
+            const sizes = await page.evaluate(async () => {
+                const container = document.getElementById("unity-container");
+                const canvas = document.getElementById("unity-canvas");
+                const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                container.style.right = "100%";
+                container.style.bottom = "100%";
+                await frame();
+                const zero = [canvas.style.width, canvas.style.height];
+                container.style.right = "";
+                container.style.bottom = "";
+                await frame();
+                return { zero, real: [canvas.style.width, canvas.style.height] };
+            });
+            if (sizes.zero.join() !== "100%,100%" || sizes.real.join() !== "100%,563px") fail(`${label}: ${JSON.stringify(sizes)}`);
+            await context.close();
+        }
     },
 };
 

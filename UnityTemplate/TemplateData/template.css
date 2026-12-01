@@ -455,3 +455,8 @@ svg, canvas, img {
     height: clamp(56px, 18vmin, 96px);
     fill: #FFFFFF;
 }
+
+/* The icon shows the phone as it is held now: upright when the game wants landscape, on its side when it wants portrait. */
+.dreams-rotate-to-portrait #dreams-rotate svg {
+    transform: rotate(90deg);
+}

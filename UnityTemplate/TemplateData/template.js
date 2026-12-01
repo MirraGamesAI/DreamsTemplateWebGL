@@ -119,6 +119,76 @@
     safely("guards", installGuards);
     safely("pointer lock guard", guardPointerLock);
 
+    // iPadOS reports a desktop Safari user agent; its touch points give it away.
+    var isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+    // Sizes the canvas to the play area: the container (the viewport minus the safe area) or the largest box of the
+    // configured ratio inside it, centered. A desktop without a fixed ratio is capped at DESKTOP_MAX_ASPECT_RATIO (2 by
+    // default, 0 turns the cap off). Runs in a ResizeObserver callback, after layout and before paint, so a dragged
+    // window or a rotated phone never shows a frame of the old size.
+    function createLayout() {
+        var container = document.getElementById("unity-container");
+        var canvas = document.getElementById("unity-canvas");
+        var rotate = document.getElementById("dreams-rotate");
+        var ratios = {
+            mobilePortrait: toNumber(variables.mobilePortraitAspectRatio),
+            mobileLandscape: toNumber(variables.mobileLandscapeAspectRatio),
+            desktop: toNumber(variables.desktopAspectRatio),
+            desktopMax: isSet(variables.desktopMaxAspectRatio) ? toNumber(variables.desktopMaxAspectRatio) : 2
+        };
+        var portraitOnly = isTrue(variables.portraitOnly);
+        var landscapeOnly = isTrue(variables.landscapeOnly);
+        if (portraitOnly && landscapeOnly) {
+            console.warn("[Dreams template] PORTRAIT_ONLY and LANDSCAPE_ONLY are both set; neither applies.");
+            portraitOnly = landscapeOnly = false;
+        }
+        // Portals that forbid the overlay or show their own (checklist G18, G19). YouTube never shows one.
+        var portalPage = /gamepix\.|crazygames\.|yandex\.|app-id=/i.test(document.referrer + " " + location.href);
+        var hasOverlay = isMobile && !settings.youtube && !portalPage && (portraitOnly || landscapeOnly);
+        var applied = "";
+
+        function ratioFor(width, height) {
+            if (isMobile) return height > width ? ratios.mobilePortrait : ratios.mobileLandscape;
+            if (ratios.desktop > 0) return ratios.desktop;
+            return ratios.desktopMax > 0 && width / height > ratios.desktopMax ? ratios.desktopMax : 0;
+        }
+
+        function update() {
+            var width = container.clientWidth;
+            var height = container.clientHeight;
+            // A frame without a size yet (YouTube's first frame) keeps the canvas at 100% until a real size arrives.
+            var size = "100%|100%";
+            if (width > 0 && height > 0) {
+                var ratio = ratioFor(width, height);
+                if (ratio > 0 && width / height > ratio) size = Math.max(1, Math.round(height * ratio)) + "px|100%";
+                else if (ratio > 0) size = "100%|" + Math.max(1, Math.round(width / ratio)) + "px";
+                if (hasOverlay) {
+                    var wrong = portraitOnly ? width > height : height > width;
+                    if (rotate.hidden === wrong) rotate.hidden = !wrong;
+                    root.classList.toggle("dreams-rotate-to-portrait", portraitOnly);
+                }
+            }
+            if (size === applied) return;
+            applied = size;
+            var parts = size.split("|");
+            canvas.style.width = parts[0];
+            canvas.style.height = parts[1];
+        }
+
+        if (window.ResizeObserver) new ResizeObserver(function () { safely("layout", update); }).observe(container);
+        else window.addEventListener("resize", function () { safely("layout", update); });
+        if (window.visualViewport) window.visualViewport.addEventListener("resize", function () { safely("layout", update); });
+        // Some phones report the new size only after the orientation event: check again on the next frame.
+        window.addEventListener("orientationchange", function () {
+            safely("layout", update);
+            requestAnimationFrame(function () { safely("layout", update); });
+        });
+        update();
+        return { update: update, isMobile: isMobile };
+    }
+
+    var layout = safely("layout", createLayout);
+
     // Small seeded generator: the background looks random and is identical on every load.
     function seededRandom(seed) {
         return function () {
@@ -554,7 +624,7 @@
         });
     }
 
-    window.dreamsTemplate = { settings: settings, toNumber: toNumber, isTrue: isTrue, background: background, view: view };
+    window.dreamsTemplate = { settings: settings, toNumber: toNumber, isTrue: isTrue, background: background, view: view, layout: layout };
 
     boot();
 })();
