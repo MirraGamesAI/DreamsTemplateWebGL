@@ -19,12 +19,18 @@
         }
     }
 
+    // Unity passes every template variable as a string. Empty means "not set", so Unity's own default applies.
+    function isSet(value) {
+        return value !== undefined && value !== null && String(value).trim() !== "";
+    }
+
+    // The same test as the #if blocks of index.html: true or 1, in any letter case.
     function isTrue(value) {
-        return value === true || value === 1 || value === "true" || value === "True" || value === "1";
+        return /^(true|1)$/i.test(String(value).trim());
     }
 
     function isFalse(value) {
-        return value === false || String(value).toLowerCase() === "false";
+        return /^false$/i.test(String(value).trim());
     }
 
     // A number, or a ratio written as "16/9" or "16:9". Anything else is 0.
@@ -412,33 +418,77 @@
         });
     }
 
-    // Starts the engine and drives the loader. Every failure on the way ends in the loader's failure state.
-    function boot() {
-        var unity = config.unity || {};
-        var canvas = document.getElementById("unity-canvas");
-        var loader = pageLoader || { setStage: noop, engineReady: noop, fail: noop };
+    // Engine messages that are not errors, although the engine prints them as errors. A console error fails portal review.
+    var harmlessNotices = [/^Applying workaround to Firefox bug/];
+
+    // Unity's createUnityInstance config: the build files from index.html plus the mapped template variables. Empty
+    // variables leave Unity's default in place, except autoSyncPersistentDataPath, which is on unless set otherwise.
+    function createUnityConfig(unity, isStarted, loader) {
         var unityConfig = {};
         Object.keys(unity).forEach(function (key) {
             if (key !== "loaderUrl") unityConfig[key] = unity[key];
         });
         unityConfig.arguments = [];
+        if (isSet(variables.matchWebGLToCanvasSize)) unityConfig.matchWebGLToCanvasSize = isTrue(variables.matchWebGLToCanvasSize);
+        unityConfig.autoSyncPersistentDataPath = !isSet(variables.autoSyncPersistentDataPath) || isTrue(variables.autoSyncPersistentDataPath);
+        var pixelRatio = toNumber(variables.devicePixelRatio);
+        if (pixelRatio > 0) unityConfig.devicePixelRatio = pixelRatio;
+
+        // Unity shows an error banner only while loading, and then stops; the game cannot start after it.
         unityConfig.showBanner = function (message, type) {
-            if (type === "error") console.error(message);
-            else console.warn(message);
+            if (type !== "error") return console.warn(message);
+            console.error(message);
+            if (!isStarted()) loader.fail();
         };
-        // Without this handler Unity reports a runtime error with alert(), which portals forbid.
+        // Without this handler Unity reports a runtime error with alert(), which portals forbid. A runtime error never
+        // covers a running game.
         unityConfig.errorHandler = function (message, filename, lineno) {
             console.error(message, filename, lineno);
+            if (settings.youtube) {
+                safely("YouTube logError", function () {
+                    if (window.ytgame && window.ytgame.health) window.ytgame.health.logError();
+                });
+            }
             return true;
         };
+        // Replaces Unity's own printErr, which prints every engine message as an error, and keeps its hint for a
+        // server that breaks WebAssembly streaming.
+        unityConfig.printErr = function (message) {
+            var text = String(message);
+            for (var index = 0; index < harmlessNotices.length; index++) {
+                if (harmlessNotices[index].test(text)) return console.warn(message);
+            }
+            console.error(message);
+            if (text.indexOf("wasm streaming compile failed") === -1) return;
+            unityConfig.showBanner(text.toLowerCase().indexOf("mime") !== -1
+                ? "The server sends " + unity.codeUrl + " without the Content-Type application/wasm, which slows the startup."
+                : "WebAssembly streaming compilation failed: the Content-Encoding header of " + unity.codeUrl + " does not match the file on the server.", "warning");
+        };
+        return unityConfig;
+    }
+
+    // Starts the engine and drives the loader. Every failure on the way ends in the loader's failure state.
+    function boot() {
+        var unity = config.unity || {};
+        var canvas = document.getElementById("unity-canvas");
+        var loader = pageLoader || { setStage: noop, engineReady: noop, fail: noop };
+        var started = false;
+        var unityConfig = createUnityConfig(unity, function () { return started; }, loader);
+        // The engine itself calls alert(), for example when the browser offers no Web Audio. A dialog blocks the game and
+        // portals forbid it, so the message goes to the console and the game runs on without sound.
+        safely("alert guard", function () {
+            window.alert = function (message) { console.warn("[Dreams template] Blocked alert: " + message); };
+        });
 
         return loadScript(unity.loaderUrl).then(function () {
             if (typeof window.createUnityInstance !== "function") throw new Error("The Unity loader did not define createUnityInstance: " + unity.loaderUrl);
+            // Unity reports 0 to 0.9 for the download and 1 once the engine runs.
             return window.createUnityInstance(canvas, unityConfig, function (value) {
                 loader.setStage("download", value / 0.9);
                 if (value >= 1) loader.setStage("engine", 1);
             });
         }).then(function (instance) {
+            started = true;
             window.unityGameInstance = instance;
             loader.engineReady();
             return instance;

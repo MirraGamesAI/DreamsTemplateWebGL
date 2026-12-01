@@ -1,6 +1,6 @@
 // Harness checks of the loading experience, in Chromium, WebKit and Firefox.
 // Usage: node Tests/Harness/checks.mjs <check ...> [--shots <folder>]
-// Checks: shell (B1), background (B2), logo (B3), cutout (comet intro), progress (B4), liveness (B6).
+// Checks: shell (B1), background (B2), logo (B3), cutout (comet intro), progress (B4), liveness (B6), boot (D1).
 import path from "node:path";
 import fs from "node:fs";
 import { startServer } from "./serve.mjs";
@@ -11,7 +11,7 @@ const shotsIndex = argv.indexOf("--shots");
 const shots = shotsIndex >= 0 ? argv[shotsIndex + 1] : null;
 const selected = argv.filter((value, index) => !value.startsWith("--") && !(shotsIndex >= 0 && index === shotsIndex + 1));
 if (!selected.length) {
-    console.log("No check named. Checks: shell, background, logo, cutout, progress, liveness.");
+    console.log("No check named. Checks: shell, background, logo, cutout, progress, liveness, boot.");
     process.exit(2);
 }
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -416,6 +416,101 @@ const checks = {
             const unexpected = problems.filter((problem) => !scenario.expectErrors);
             for (const problem of unexpected) fail(`${label}: ${problem}`);
             if (scenario.label === "fail-download" || scenario.label === "stall") await shot(page, `progress-${name}-${scenario.label}`);
+            await context.close();
+        }
+    },
+
+    // D1: template variables reach Unity's config with Unity's defaults kept for empty values; engine notices print as
+    // warnings; an error banner fails the loader only before the engine runs; a runtime error never alerts, never covers
+    // the game and reaches ytgame.health.logError on YouTube.
+    async boot({ browser, name, base, fail }) {
+        const mappings = [
+            { label: "defaults", query: "", present: { autoSyncPersistentDataPath: true }, absent: ["matchWebGLToCanvasSize", "devicePixelRatio", "loaderUrl"] },
+            { label: "off", query: "&MATCH_WEBGL_TO_CANVAS_SIZE=FALSE&AUTO_SYNC_PERSISTENT_DATA_PATH=false&DEVICE_PIXEL_RATIO=1.5", present: { matchWebGLToCanvasSize: false, autoSyncPersistentDataPath: false, devicePixelRatio: 1.5 }, absent: [] },
+            { label: "on", query: "&MATCH_WEBGL_TO_CANVAS_SIZE=True&AUTO_SYNC_PERSISTENT_DATA_PATH=1&DEVICE_PIXEL_RATIO=0", present: { matchWebGLToCanvasSize: true, autoSyncPersistentDataPath: true }, absent: ["devicePixelRatio"] },
+            { label: "invalid", query: "&AUTO_SYNC_PERSISTENT_DATA_PATH=0&DEVICE_PIXEL_RATIO=abc", present: { autoSyncPersistentDataPath: false }, absent: ["devicePixelRatio", "matchWebGLToCanvasSize"] },
+        ];
+        for (const mapping of mappings) {
+            const label = `${name} ${mapping.label}`;
+            const { context, page, problems } = await open(browser, `${base}?stall=200${mapping.query}`, { width: 960, height: 540 });
+            const dialogs = [];
+            page.on("dialog", (dialog) => { dialogs.push(dialog.message()); dialog.dismiss().catch(() => { }); });
+            const messages = [];
+            page.on("console", (message) => messages.push({ type: message.type(), text: message.text() }));
+            await page.waitForFunction(() => window.pageLoader && window.pageLoader.state() === "hidden", null, { timeout: 20000 });
+            const result = await page.evaluate(() => {
+                const config = window.fakeUnity.config;
+                const values = {};
+                for (const key of Object.keys(config)) values[key] = typeof config[key] === "function" ? "function" : config[key];
+                return { values, instance: !!window.unityGameInstance && typeof window.unityGameInstance.SendMessage === "function" };
+            });
+            for (const [key, value] of Object.entries(mapping.present)) {
+                if (result.values[key] !== value) fail(`${label}: ${key} is ${JSON.stringify(result.values[key])}, expected ${JSON.stringify(value)}`);
+            }
+            for (const key of mapping.absent) {
+                if (key in result.values) fail(`${label}: ${key} should be absent, is ${JSON.stringify(result.values[key])}`);
+            }
+            for (const key of ["showBanner", "errorHandler", "printErr"]) {
+                if (result.values[key] !== "function") fail(`${label}: ${key} is not a function`);
+            }
+            if (!Array.isArray(result.values.arguments) || !result.values.frameworkUrl || !result.values.dataUrl || !result.values.codeUrl) fail(`${label}: build file entries missing ${JSON.stringify(result.values)}`);
+            if (!result.instance) fail(`${label}: window.unityGameInstance not set`);
+            if (problems.length) fail(`${label}: ${problems.join("; ")}`);
+
+            if (mapping.label === "defaults") {
+                // The engine's own messages and late errors, sent the way Unity sends them.
+                const handled = await page.evaluate(() => {
+                    const config = window.fakeUnity.config;
+                    config.printErr("Applying workaround to Firefox bug 1397977");
+                    config.printErr("wasm streaming compile failed: TypeError: Incorrect response MIME type");
+                    config.showBanner("late banner", "error");
+                    const handledError = config.errorHandler("runtime boom", "game.js", 12);
+                    window.alert("Web Audio API is not supported in this browser");
+                    return { handledError, state: window.pageLoader.state(), loader: !!document.getElementById("dreams-loader"), visible: document.documentElement.classList.contains("dreams-game-visible") };
+                });
+                await page.waitForTimeout(100);
+                const of = (type, text) => messages.some((message) => message.type === type && message.text.includes(text));
+                if (!of("warning", "Applying workaround to Firefox bug") || of("error", "Applying workaround")) fail(`${label}: Firefox notice not printed as a warning`);
+                if (!of("error", "wasm streaming compile failed") || !of("warning", "application/wasm")) fail(`${label}: streaming hint missing`);
+                if (handled.handledError !== true) fail(`${label}: errorHandler returned ${handled.handledError}`);
+                if (handled.state !== "hidden" || handled.loader || !handled.visible) fail(`${label}: a late error changed the page ${JSON.stringify(handled)}`);
+                if (dialogs.length || !of("warning", "Blocked alert: Web Audio API")) fail(`${label}: alert not guarded, dialogs ${dialogs.join("; ")}`);
+            }
+            await context.close();
+        }
+
+        // An error banner while loading ends in the failure view.
+        {
+            const label = `${name} banner`;
+            const { context, page } = await open(browser, `${base}?stall=8000`, { width: 960, height: 540 });
+            await page.waitForFunction(() => window.fakeUnity && window.fakeUnity.config, null, { timeout: 10000 });
+            await page.evaluate(() => window.fakeUnity.config.showBanner("Unable to load file Build/fake.data", "error"));
+            const state = await page.evaluate(() => ({ state: window.pageLoader.state(), retry: !document.getElementById("dreams-retry").hidden }));
+            if (state.state !== "failed" || !state.retry) fail(`${label}: ${JSON.stringify(state)}`);
+            await context.close();
+        }
+
+        // Once the engine runs, an error banner never covers the game, even while the loader waits for it.
+        {
+            const label = `${name} late banner`;
+            const { context, page } = await open(browser, `${base}?LOADER_WAITS_FOR_GAME=true&hideAfter=-1&stall=200`, { width: 960, height: 540 });
+            await page.waitForFunction(() => window.unityGameInstance, null, { timeout: 10000 });
+            await page.evaluate(() => window.fakeUnity.config.showBanner("late banner", "error"));
+            const state = await page.evaluate(() => ({ state: window.pageLoader.state(), retry: !document.getElementById("dreams-retry").hidden }));
+            if (state.state !== "waiting" || state.retry) fail(`${label}: ${JSON.stringify(state)}`);
+            await context.close();
+        }
+
+        // YouTube: a runtime error is logged to the platform. TemplateData/youtube.js comes with E1.
+        {
+            const label = `${name} youtube`;
+            const { context, page } = await open(browser, `${base}?YOUTUBE_PLAYABLES=true&stall=200`, { width: 960, height: 540 }, { allow404: true });
+            await page.waitForFunction(() => window.fakeUnity && window.fakeUnity.config, null, { timeout: 10000 });
+            const calls = await page.evaluate(() => {
+                window.fakeUnity.config.errorHandler("runtime boom", "game.js", 12);
+                return window.ytgameMock.calls.map((call) => call.name);
+            });
+            if (!calls.includes("logError")) fail(`${label}: logError not called (${calls.join(", ")})`);
             await context.close();
         }
     },
