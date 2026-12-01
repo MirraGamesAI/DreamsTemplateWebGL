@@ -3,7 +3,8 @@
 // Serves the folder with no compression headers (the Decompression Fallback path) and fails on console errors, page
 // errors and dialogs. Checks the scenario's variables against the page: with LOADER_WAITS_FOR_GAME the loader waits for
 // the scene's hide() call, without it the loader closes when the engine runs; SHOW_LOGO false hides the logo; the
-// engine received the mapped autoSyncPersistentDataPath.
+// engine received the mapped autoSyncPersistentDataPath. Real input on the running game then cancels the browser
+// defaults that scroll, select or open a context menu, and leaves Escape alone.
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -48,6 +49,39 @@ function watchLoader() {
             current = loader;
         },
     });
+}
+
+// Real input on the running game: the browser defaults that scroll, select or open a context menu are cancelled, while
+// Escape keeps its default. Recorders are added after the engine's own listeners, so they see the final result.
+async function exerciseInput(page) {
+    await page.evaluate(() => {
+        window.__input = [];
+        for (const type of ["contextmenu", "wheel", "keydown", "keypress"]) {
+            document.addEventListener(type, (event) => window.__input.push({ type, key: event.key || "", prevented: event.defaultPrevented }), true);
+            window.addEventListener(type, (event) => { const entry = window.__input.filter((item) => item.type === type).pop(); if (entry) entry.prevented = event.defaultPrevented; });
+        }
+    });
+    await page.mouse.click(640, 360, { button: "right" });
+    await page.mouse.wheel(0, 600);
+    await page.mouse.move(300, 200);
+    await page.mouse.down();
+    await page.mouse.move(900, 500, { steps: 6 });
+    await page.mouse.up();
+    for (const key of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", "Space", "Escape"]) await page.keyboard.press(key);
+    await page.keyboard.press("ControlOrMeta+A");
+    await page.waitForTimeout(200);
+    const result = await page.evaluate(() => ({ events: window.__input, scroll: [window.scrollX, window.scrollY], selection: String(window.getSelection()) }));
+    const issues = [];
+    const of = (type, key) => result.events.filter((event) => event.type === type && (key === undefined || event.key === key));
+    for (const [type, key] of [["contextmenu"], ["wheel"], ...["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"].map((name) => ["keydown", name])]) {
+        if (!of(type, key).length || of(type, key).some((event) => !event.prevented)) issues.push(`${type} ${key || ""} not cancelled`);
+    }
+    // Space scrolls on keypress; a game that cancels the keydown itself also stops it.
+    if (!of("keypress", " ").concat(of("keydown", " ")).some((event) => event.prevented)) issues.push("Space not cancelled");
+    if (!of("keydown", "Escape").length || of("keydown", "Escape").some((event) => event.prevented)) issues.push("Escape cancelled or missing");
+    if (result.scroll.some((value) => value !== 0)) issues.push(`page scrolled ${result.scroll}`);
+    if (result.selection) issues.push(`selection "${result.selection}"`);
+    return issues;
 }
 
 let failed = false;
@@ -100,6 +134,7 @@ for (const { name, browser } of await launchBrowsers(browserIndex > 0 ? [process
     }
     if (state.showLogo === state.noLogoClass) checks.push(`logo class ${state.noLogoClass} for showLogo ${state.showLogo}`);
     if (state.autoSync !== true) checks.push(`autoSyncPersistentDataPath ${state.autoSync}`);
+    if (state.loader === "hidden") checks.push(...(await exerciseInput(page)).map((issue) => `input: ${issue}`));
     const pass = checks.length === 0 && problems.length === 0;
     failed ||= !pass;
     console.log(`${name}: ${pass ? "pass" : "fail"} ${((Date.now() - started) / 1000).toFixed(1)} s ${JSON.stringify({ loader: state.loader, waits: state.waits, readyState: state.smoke.readyState, hides: state.smoke.hides, showLogo: state.showLogo, canvas: state.canvas, probe: state.probe && [state.probe.width, state.probe.height, state.probe.frame] })}`);
