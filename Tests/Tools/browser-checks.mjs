@@ -188,17 +188,45 @@ const checks = {
 
     // E1: on the real engine the YouTube pause holds frames, audio, input and new requests, and resume releases them;
     // the platform audio switch sets the master gains; preMainLoop is the lifecycle hook.
+    // E2: under the YouTube script policy the zipped .data and .wasm are unpacked into blobs, natively or through
+    // inflate.js; firstFrameReady comes before gameReady, once each; nothing is requested outside the build but the SDK.
     async youtube({ browser, name, version, fail }) {
-        const youtube = await serveFolder(buildFolder(version, "youtube"));
+        const youtube = await serveFolder(buildFolder(version, "youtube"), { nonce: "yt3Nonce" });
         try {
-            const label = `${name} ${version} youtube`;
-            const game = await openGame(browser, name, youtube.url, { youtube: true, init: [recordAudio] });
-            const wired = await game.page.evaluate(() => window.unityGameInstance.Module.preMainLoop === window.playablesLifecycle.preMainLoop);
-            if (!wired) fail(`${label}: preMainLoop is not the lifecycle hook`);
-            const result = await checkLifecycle(game.page, "window.templateProbe.frame", fail, label);
-            console.log(`  youtube ${label}: ${result.contexts} audio contexts, frames ${result.frames.join(" / ")}`);
-            if (game.problems.length) fail(`${label}: ${game.problems.join("; ")}`);
-            await game.close();
+            for (const inflate of [false, true]) {
+                const label = `${name} ${version} youtube${inflate ? " without DecompressionStream" : ""}`;
+                const init = [recordAudio];
+                if (inflate) init.push(() => { delete window.DecompressionStream; });
+                const started = Date.now();
+                const game = await openGame(browser, name, youtube.url, { youtube: true, init });
+                const seconds = (Date.now() - started) / 1000;
+                const state = await game.page.evaluate(() => {
+                    // The game's SDK reports readiness; the loader has already left through the scene's hide() call.
+                    window.ytgame.game.gameReady();
+                    const calls = window.ytgameMock.calls.map((call) => call.name);
+                    return {
+                        wired: window.unityGameInstance.Module.preMainLoop === window.playablesLifecycle.preMainLoop,
+                        calls,
+                        dataUrl: String(window.unityGameInstance.Module.dataUrl || ""),
+                    };
+                });
+                if (!state.wired) fail(`${label}: preMainLoop is not the lifecycle hook`);
+                const platform = state.calls.filter((call) => call === "firstFrameReady" || call === "gameReady");
+                if (platform.join() !== "firstFrameReady,gameReady") fail(`${label}: platform calls ${state.calls.join(", ")}`);
+                const paths = game.requests.filter((url) => url.startsWith(youtube.url)).map((url) => new URL(url).pathname);
+                const outside = game.requests.filter((url) => !url.startsWith(youtube.url) && !url.startsWith("blob:") && !url.startsWith("data:") && url !== "https://www.youtube.com/game_api/v1");
+                if (!paths.includes("/Build/youtube.data.zip") || !paths.includes("/Build/youtube.wasm.zip") || paths.includes("/Build/youtube.data") || paths.includes("/Build/youtube.wasm")) fail(`${label}: build requests ${paths.join(", ")}`);
+                if (paths.includes("/TemplateData/inflate.js") !== inflate) fail(`${label}: inflate.js requested ${paths.includes("/TemplateData/inflate.js")}`);
+                if (outside.length) fail(`${label}: requests outside the build ${outside.join(", ")}`);
+                if (!inflate) {
+                    const result = await checkLifecycle(game.page, "window.templateProbe.frame", fail, label);
+                    console.log(`  youtube ${label}: ${seconds.toFixed(1)} s to the scene, ${result.contexts} audio contexts, frames ${result.frames.join(" / ")}`);
+                } else {
+                    console.log(`  youtube ${label}: ${seconds.toFixed(1)} s to the scene`);
+                }
+                if (game.problems.length) fail(`${label}: ${game.problems.join("; ")}`);
+                await game.close();
+            }
         } finally {
             youtube.close();
         }

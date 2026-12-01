@@ -19,6 +19,13 @@ export async function serveFolder(folder, options = {}) {
             response.writeHead(404);
             return response.end();
         }
+        // options.nonce: the page is served the way YouTube serves it, with a nonce on every script tag and a policy
+        // that runs only scripts carrying it. Evaluation stays allowed: the engine's own needs are not under test.
+        if (options.nonce && file.endsWith("index.html")) {
+            const html = fs.readFileSync(file, "utf8").replace(/<script(?=[\s>])/g, `<script nonce="${options.nonce}"`);
+            response.writeHead(200, { "Content-Type": types[".html"], "Cache-Control": "no-store", "Content-Security-Policy": `script-src 'nonce-${options.nonce}' 'wasm-unsafe-eval' 'unsafe-eval'` });
+            return response.end(html);
+        }
         response.writeHead(200, { "Content-Type": types[path.extname(file)] || "application/octet-stream", "Content-Length": fs.statSync(file).size, "Cache-Control": "no-store" });
         fs.createReadStream(file).pipe(response);
     });
