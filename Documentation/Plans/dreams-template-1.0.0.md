@@ -1,7 +1,7 @@
 ### Dreams Template 1.0.0 Plan
 
-- Status: Not started (0/21 tasks complete | Next: A1)
-- Total Estimate: 18h 55m (Remaining: 18h 55m)
+- Status: In progress (1/21 tasks complete | Next: A2)
+- Total Estimate: 18h 55m (Remaining: 18h 35m)
 - Goal: Replace MirraGamesTemplate and MirraYoutubePlayablesTemplate with one Dreams-branded Unity WebGL template in `UnityTemplate/` that builds unchanged on Unity 2022.3 LTS through 6.7+, boots on every portal of the publishing checklist, adapts to resize and rotation within the same frame, and shows a calm, text-free, progress-driven loading screen. Universal mode ships at most 40 KB of uncompressed template files, makes no request outside the build except the portal SDK script, and leaves zero running animations once the game is shown.
 
 ### Stack
@@ -50,7 +50,7 @@
 
 ### A. Foundation (Independent | Est: 1h 50m)
 
-- [ ] A1. Scaffold repository hygiene (Independent | Est: 20m)
+- [x] A1. Scaffold repository hygiene (Independent | Est: 20m)
   - Context: The repository holds a stub `README.md`, an empty `.gitattributes` and a gitignored `Sources/`; LF and UTF-8 rules and ignore rules must exist before Unity and build output appear.
   - Scope & Entry: `Scope: repository root`, `Entry: .gitattributes`, `.gitignore`, `.editorconfig` (new)
   - Action: `.gitattributes` with `* text=auto eol=lf` and binary rules for `png`, `ttf` and `ico`; `.editorconfig` with UTF-8, LF, final newline and 4-space indent for HTML, CSS and JS; `.gitignore` adds `Tests/Builds/`, `Tests/UnityProject/Library/`, `Temp/`, `Logs/`, `obj/`, `UserSettings/` and `node_modules/`, keeping `.claude/` and `Sources/` ignored.
