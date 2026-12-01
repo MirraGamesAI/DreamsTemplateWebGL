@@ -1,0 +1,198 @@
+// Browser checks on real Unity builds from build-matrix.mjs, in Chromium, WebKit and Firefox.
+// Usage: node Tests/Tools/browser-checks.mjs <check ...> [--version 2022.3.62f3,6000.6.7f1]
+// Checks: layout (D3). Builds are read from Tests/Builds/<version>/<scenario>. Exits 1 when a check fails, 2 when
+// no check is named or a build is missing.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { launchBrowsers } from "./browsers.mjs";
+import { serveFolder } from "./serve-folder.mjs";
+
+const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const argv = process.argv.slice(2);
+const versionIndex = argv.indexOf("--version");
+const versions = versionIndex >= 0 ? argv[versionIndex + 1].split(",") : ["2022.3.62f3", "6000.6.7f1"];
+const selected = argv.filter((value, index) => !value.startsWith("--") && !(versionIndex >= 0 && index === versionIndex + 1));
+if (!selected.length) {
+    console.log("No check named. Checks: layout.");
+    process.exit(2);
+}
+
+const phone = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36";
+const gameOrigin = "https://game.dreams-template.test/";
+
+function buildFolder(version, scenario) {
+    const folder = path.join(repository, "Tests", "Builds", version, scenario);
+    if (!fs.existsSync(path.join(folder, "index.html"))) {
+        console.log(`Missing build ${version}/${scenario}: run node Tests/Tools/build-matrix.mjs --version ${version} --scenario ${scenario}`);
+        process.exit(2);
+    }
+    return folder;
+}
+
+const nextFrame = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+// Opens a build and waits for the running scene. Console errors, page errors and dialogs are collected as problems.
+async function openGame(browser, name, url, options = {}) {
+    const contextOptions = { viewport: options.viewport || { width: 1280, height: 720 }, deviceScaleFactor: options.scale || 1 };
+    if (options.userAgent) contextOptions.userAgent = options.userAgent;
+    if (options.mobile && name !== "firefox") Object.assign(contextOptions, { isMobile: true, hasTouch: true });
+    const context = await browser.newContext(contextOptions);
+    const page = await context.newPage();
+    const problems = [];
+    page.on("console", (message) => { if (message.type() === "error") problems.push(`console: ${message.text()}`); });
+    page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
+    page.on("dialog", (dialog) => { problems.push(`dialog: ${dialog.message()}`); dialog.dismiss().catch(() => { }); });
+    let target = page;
+    if (options.portal) {
+        // Embedded the way a portal embeds a game: the portal page frames the game served from its own https origin.
+        await page.route(gameOrigin + "**", async (route) => route.fulfill({ response: await route.fetch({ url: url + route.request().url().slice(gameOrigin.length) }) }));
+        await page.route(options.portal, (route) => route.fulfill({ contentType: "text/html", body: `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0"><iframe src="${gameOrigin}" style="position:fixed;left:0;top:0;width:100vw;height:100vh;border:0"></iframe></body></html>` }));
+        await page.goto(options.portal, { waitUntil: "load" });
+        target = page.frames().find((frame) => frame.url().startsWith(gameOrigin));
+    } else {
+        await page.goto(url, { waitUntil: "load" });
+    }
+    await target.waitForFunction(() => window.pageLoader && window.pageLoader.state() === "hidden" && window.templateProbe && window.templateProbe.frame > 2, null, { timeout: 60000 });
+    return {
+        context, page, target, problems,
+        close: async () => { await page.unrouteAll({ behavior: "ignoreErrors" }); await context.close(); },
+    };
+}
+
+// Waits until the layout has run for the current size and the engine renders at the canvas size times the pixel ratio,
+// then returns what the engine, the canvas and the page report. A state that never settles is returned as it is.
+async function settle(target) {
+    await nextFrame(target);
+    await target.waitForFunction(() => {
+        const canvas = document.getElementById("unity-canvas");
+        const probe = window.templateProbe;
+        const ratio = window.devicePixelRatio;
+        return probe && probe.width === canvas.width && probe.height === canvas.height
+            && Math.abs(canvas.width - canvas.clientWidth * ratio) <= 1 && Math.abs(canvas.height - canvas.clientHeight * ratio) <= 1;
+    }, null, { timeout: 5000 }).catch(() => { });
+    return target.evaluate(() => {
+        const canvas = document.getElementById("unity-canvas");
+        const rotate = document.getElementById("dreams-rotate");
+        return {
+            screen: [window.templateProbe.width, window.templateProbe.height],
+            backing: [canvas.width, canvas.height],
+            client: [canvas.clientWidth, canvas.clientHeight],
+            ratio: window.devicePixelRatio,
+            overlay: !rotate.hidden && getComputedStyle(rotate).display !== "none",
+        };
+    });
+}
+
+function expectedBox(width, height, ratio) {
+    if (!(ratio > 0)) return [width, height];
+    return width / height > ratio ? [Math.round(height * ratio), height] : [width, Math.round(width / ratio)];
+}
+
+// The engine renders at the canvas size times the pixel ratio, within the rounding of one device pixel.
+function checkScreen(state, fail, label) {
+    const wanted = state.client.map((value) => value * state.ratio);
+    const off = Math.max(...state.backing.map((value, index) => Math.abs(value - wanted[index])));
+    if (state.screen.join() !== state.backing.join() || off > 1) fail(`${label}: Screen ${state.screen} canvas ${state.backing} client ${state.client} at pixel ratio ${state.ratio}`);
+}
+
+const checks = {
+    // D3: on real builds the canvas is the ratio box, centered, in the frame of every resize; Unity's Screen size equals
+    // the canvas size times the pixel ratio once it settles; the rotate overlay follows orientation on phones only and
+    // never inside a CrazyGames page.
+    async layout({ browser, name, version, fail }) {
+        const sizes = [];
+        for (let index = 0; index < 30; index++) {
+            const width = 320 + ((index * 397) % 1700);
+            const height = 240 + ((index * 211) % 900);
+            sizes.push(index % 3 === 2 ? [height, width] : [width, height]);
+        }
+        const universal = await serveFolder(buildFolder(version, "universal"));
+        const portrait = await serveFolder(buildFolder(version, "portrait"));
+        try {
+            for (const scale of [1, 2]) {
+                const label = `${name} ${version} universal x${scale}`;
+                const game = await openGame(browser, name, universal.url, { scale });
+                await game.page.evaluate(() => {
+                    const container = document.getElementById("unity-container");
+                    const canvas = document.getElementById("unity-canvas");
+                    window.__frames = [];
+                    new ResizeObserver(() => {
+                        const outer = container.getBoundingClientRect();
+                        const inner = canvas.getBoundingClientRect();
+                        window.__frames.push({ outer: [outer.x, outer.y, outer.width, outer.height], inner: [inner.x, inner.y, inner.width, inner.height] });
+                    }).observe(container);
+                });
+                const started = Date.now();
+                for (const [width, height] of sizes) {
+                    await game.page.setViewportSize({ width, height });
+                    await nextFrame(game.page);
+                    const frame = await game.page.evaluate(() => window.__frames[window.__frames.length - 1]);
+                    const [x, y, outerWidth, outerHeight] = frame.outer;
+                    const [innerX, innerY, innerWidth, innerHeight] = frame.inner;
+                    const [boxWidth, boxHeight] = expectedBox(outerWidth, outerHeight, 16 / 9);
+                    const error = Math.max(Math.abs(innerWidth - boxWidth), Math.abs(innerHeight - boxHeight), Math.abs(innerX - (x + (outerWidth - innerWidth) / 2)), Math.abs(innerY - (y + (outerHeight - innerHeight) / 2)));
+                    if (error > 1) fail(`${label}: ${width}x${height} canvas ${innerWidth}x${innerHeight} at ${innerX},${innerY}, expected ${boxWidth}x${boxHeight}`);
+                }
+                const seconds = (Date.now() - started) / 1000;
+                for (const size of [{ width: 1280, height: 720 }, { width: 720, height: 1280 }]) {
+                    await game.page.setViewportSize(size);
+                    checkScreen(await settle(game.page), fail, `${label} ${size.width}x${size.height}`);
+                }
+                console.log(`  layout ${label}: 30 sizes in ${seconds.toFixed(1)} s`);
+                if (game.problems.length) fail(`${label}: ${game.problems.join("; ")}`);
+                await game.close();
+            }
+
+            // PORTRAIT_ONLY with 9/16 on desktop and for a phone held sideways.
+            {
+                const label = `${name} ${version} portrait desktop`;
+                const game = await openGame(browser, name, portrait.url, { viewport: { width: 1280, height: 720 } });
+                const state = await settle(game.page);
+                const [boxWidth, boxHeight] = expectedBox(1280, 720, 9 / 16);
+                if (Math.abs(state.client[0] - boxWidth) > 1 || Math.abs(state.client[1] - boxHeight) > 1 || state.overlay) fail(`${label}: ${JSON.stringify(state)}`);
+                checkScreen(state, fail, label);
+                if (game.problems.length) fail(`${label}: ${game.problems.join("; ")}`);
+                await game.close();
+            }
+            for (const portal of [null, "https://www.crazygames.com/game/test"]) {
+                const label = `${name} ${version} portrait phone${portal ? " in crazygames" : ""}`;
+                const game = await openGame(browser, name, portrait.url, { viewport: { width: 390, height: 844 }, userAgent: phone, mobile: true, scale: 2, portal });
+                const seen = [];
+                for (const size of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 390, height: 844 }]) {
+                    await game.page.setViewportSize(size);
+                    const state = await settle(game.target);
+                    const [boxWidth, boxHeight] = expectedBox(size.width, size.height, size.width > size.height ? 9 / 16 : 0);
+                    if (Math.abs(state.client[0] - boxWidth) > 1 || Math.abs(state.client[1] - boxHeight) > 1) fail(`${label} ${size.width}x${size.height}: canvas ${state.client}, expected ${boxWidth}x${boxHeight}`);
+                    checkScreen(state, fail, `${label} ${size.width}x${size.height}`);
+                    seen.push(state.overlay);
+                }
+                const expected = portal ? [false, false, false] : [false, true, false];
+                if (seen.join() !== expected.join()) fail(`${label}: overlay ${seen}, expected ${expected}`);
+                if (game.problems.length) fail(`${label}: ${game.problems.join("; ")}`);
+                await game.close();
+            }
+        } finally {
+            universal.close();
+            portrait.close();
+        }
+    },
+};
+
+const failures = [];
+for (const { name, browser } of await launchBrowsers()) {
+    try {
+        for (const check of selected) {
+            if (!checks[check]) throw new Error(`Unknown check: ${check}`);
+            for (const version of versions) {
+                const before = failures.length;
+                await checks[check]({ browser, name, version, fail: (message) => failures.push(`${check}: ${message}`) });
+                console.log(`${check} ${name} ${version}: ${failures.length === before ? "pass" : "fail"}`);
+            }
+        }
+    } finally {
+        await browser.close();
+    }
+}
+for (const failure of failures) console.log(`  ${failure}`);
+process.exit(failures.length ? 1 : 0);

@@ -5,27 +5,15 @@
 // the scene's hide() call, without it the loader closes when the engine runs; SHOW_LOGO false hides the logo; the
 // engine received the mapped autoSyncPersistentDataPath. Real input on the running game then cancels the browser
 // defaults that scroll, select or open a context menu, and leaves Escape alone.
-import http from "node:http";
-import fs from "node:fs";
 import path from "node:path";
 import { launchBrowsers } from "./browsers.mjs";
+import { serveFolder } from "./serve-folder.mjs";
 
 const folder = path.resolve(process.argv[2] || "");
 const browserIndex = process.argv.indexOf("--browser");
 const shotIndex = process.argv.indexOf("--shot");
-const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".png": "image/png" };
-
-const server = http.createServer((request, response) => {
-    const file = path.resolve(folder, "." + decodeURIComponent(new URL(request.url, "http://localhost").pathname).replace(/\/$/, "/index.html"));
-    if (!file.startsWith(folder) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
-        response.writeHead(404);
-        return response.end();
-    }
-    response.writeHead(200, { "Content-Type": types[path.extname(file)] || "application/octet-stream", "Content-Length": fs.statSync(file).size, "Cache-Control": "no-store" });
-    fs.createReadStream(file).pipe(response);
-});
-await new Promise((resolve) => server.listen(0, resolve));
-const url = `http://localhost:${server.address().port}/`;
+const server = await serveFolder(folder);
+const url = server.url;
 
 // Records the loader state when the engine starts and on every hide() call, without changing what they do.
 function watchLoader() {
