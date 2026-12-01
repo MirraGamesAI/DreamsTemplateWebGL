@@ -1,7 +1,7 @@
 ### Dreams Template 1.0.0 Plan
 
-- Status: In progress (21/25 tasks complete | Next: G1)
-- Total Estimate: 21h 15m (Remaining: 2h 25m)
+- Status: In progress (22/25 tasks complete | Next: G2)
+- Total Estimate: 21h 15m (Remaining: 1h 40m)
 - Goal: Replace MirraGamesTemplate and MirraYoutubePlayablesTemplate with one Dreams-branded Unity WebGL template in `UnityTemplate/` that builds unchanged on Unity 2022.3 LTS through 6.7+, boots on every portal of the publishing checklist, adapts to resize and rotation within the same frame, and shows a calm, text-free, progress-driven loading screen. Universal mode ships at most 72 KB of template files (24 KB gzip), makes no request outside the build except the portal SDK script, and leaves zero running animations once the game is shown.
 
 ### Stack
@@ -211,11 +211,12 @@
 
 ### G. Documentation and Release (Depends on: F | Est: 2h 25m)
 
-- [ ] G1. Record the preview video and GIF (Depends on: F4 | Est: 45m)
+- [x] G1. Record the preview video and GIF (Depends on: F4 | Est: 45m)
   - Context: Invariant 28: the README shows the loader in motion.
   - Scope & Entry: `Scope: Documentation/Media/` (new), `Tests/Tools/`, `Entry: Tests/Tools/record-preview.mjs` (new)
   - Action: Ask before installing a full `ffmpeg` (file, source, size). Record the real 6000.6 `universal` build at 1280x720 with Playwright video through a slowed download (comet intro, bar with a stall and liveness beat, finish into the game), then encode `Documentation/Media/preview.mp4` (H.264) and `Documentation/Media/preview.gif` (palette pass, 640 px wide, at most 15 fps).
   - Verify: both files play; the GIF is at most 3 MB; frames show the comet, the bar and the game.
+  - Note: Passes. The owner pointed to an installed full ffmpeg (`D:/ffmpeg-9.1-full_build/bin/ffmpeg.exe`, with `libx264`), so nothing was downloaded. `node Tests/Tools/record-preview.mjs --ffmpeg <path>` serves the 6000.6.7f1 `universal` build at 1.1 MB/s, holds the last 96 KB of the engine file for 4.2 s (the creep and the liveness beat show), captures Chrome screencast frames (JPEG 95) with timestamps and lets ffmpeg time them evenly: `preview.mp4` 0.56 MB (H.264 High, 1280x720, 30 fps, 11.3 s), `preview.gif` 2.23 MB (640x360, 15 fps, 192-color diff palette). A 16-frame contact sheet shows the comet flight, the filling bar, the glow beat during the stall and the finish into the scene.
 
 - [ ] G2. Write README, license, variables reference and migration guide (Depends on: G1 | Est: 50m)
   - Context: Teams switch from MirraGamesTemplate and the YouTube template by changing only the template name and setting `YOUTUBE_PLAYABLES`.
