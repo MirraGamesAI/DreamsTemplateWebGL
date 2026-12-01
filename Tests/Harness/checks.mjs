@@ -1,6 +1,6 @@
 // Harness checks of the loading experience, in Chromium, WebKit and Firefox.
 // Usage: node Tests/Harness/checks.mjs <check ...> [--shots <folder>]
-// Checks: shell (B1), background (B2), logo (B3), cutout (comet intro), progress (B4), liveness (B6), boot (D1), guards (D2), layout (D3), youtube (E1, E2).
+// Checks: shell (B1), background (B2), logo (B3), cutout (comet intro), progress (B4), liveness (B6), boot (D1), guards (D2), layout (D3), youtube (E1, E2), resilience (F4).
 import path from "node:path";
 import fs from "node:fs";
 import { startServer } from "./serve.mjs";
@@ -12,7 +12,7 @@ const shotsIndex = argv.indexOf("--shots");
 const shots = shotsIndex >= 0 ? argv[shotsIndex + 1] : null;
 const selected = argv.filter((value, index) => !value.startsWith("--") && !(shotsIndex >= 0 && index === shotsIndex + 1));
 if (!selected.length) {
-    console.log("No check named. Checks: shell, background, logo, cutout, progress, liveness, boot, guards, layout, youtube.");
+    console.log("No check named. Checks: shell, background, logo, cutout, progress, liveness, boot, guards, layout, youtube, resilience.");
     process.exit(2);
 }
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -891,6 +891,64 @@ const checks = {
             if (errors.length) fail(`${caseLabel}: ${errors.join("; ")}`);
             console.log(`  youtube ${caseLabel}: ${state.calls.join(" > ")}`);
             await caseContext.close();
+        }
+    },
+
+    // F4: no long task during load (the fake engine does no heavy work, so every long task would be template code;
+    // Chromium only, the others have no long task entries); the game starts when the portal SDK is blocked (A13); a
+    // failed download shows the retry icon and a tap reloads the page.
+    async resilience({ browser, name, base, fail }) {
+        if (name === "chromium") {
+            const label = `${name} long tasks`;
+            const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+            await context.addInitScript(() => {
+                window.__longTasks = [];
+                new PerformanceObserver((list) => list.getEntries().forEach((entry) => window.__longTasks.push(Math.round(entry.duration)))).observe({ type: "longtask", buffered: true });
+            });
+            const page = await context.newPage();
+            await page.goto(`${base}?stall=1500`, { waitUntil: "load" });
+            await page.waitForFunction(() => window.pageLoader.state() === "hidden", null, { timeout: 20000 });
+            await page.waitForTimeout(500);
+            const result = await page.evaluate(() => ({ tasks: window.__longTasks, paint: Math.round((performance.getEntriesByName("first-contentful-paint")[0] || {}).startTime || -1) }));
+            if (result.tasks.some((duration) => duration > 50)) fail(`${label}: long tasks ${result.tasks.join(", ")} ms`);
+            console.log(`  resilience ${label}: ${result.tasks.length ? result.tasks.join(", ") + " ms" : "none"}, first paint at ${result.paint} ms`);
+            await context.close();
+        }
+
+        for (const portal of [
+            { label: "CrazyGames SDK blocked", query: "CRAZYGAMES_SDK=true", script: "**/Harness/crazygames-mock.js" },
+            { label: "YouTube SDK blocked", query: "YOUTUBE_PLAYABLES=true&hideAfter=300", script: "**/Harness/ytgame-mock.js" },
+        ]) {
+            const label = `${name} ${portal.label}`;
+            const context = await browser.newContext({ viewport: { width: 960, height: 540 } });
+            const page = await context.newPage();
+            const errors = [];
+            // The blocked request itself is the only expected console line.
+            page.on("console", (message) => { if (message.type() === "error" && !/Failed to load resource|net::ERR|blocked/i.test(message.text())) errors.push(message.text()); });
+            page.on("pageerror", (error) => errors.push(error.message));
+            await page.route(portal.script, (route) => route.abort());
+            await page.goto(`${base}?stall=200&${portal.query}`, { waitUntil: "load" });
+            try {
+                await page.waitForFunction(() => window.pageLoader.state() === "hidden" && window.unityGameInstance && window.unityGameInstance.Module.frames > 2, null, { timeout: 20000 });
+            } catch (error) {
+                fail(`${label}: the game did not start (${await page.evaluate(() => window.pageLoader.state())})`);
+            }
+            if (errors.length) fail(`${label}: ${errors.join("; ")}`);
+            await context.close();
+        }
+
+        {
+            const label = `${name} offline retry`;
+            const context = await browser.newContext({ viewport: { width: 960, height: 540 } });
+            const page = await context.newPage();
+            await page.goto(`${base}?fail=download`, { waitUntil: "load" });
+            await page.waitForFunction(() => window.pageLoader.state() === "failed", null, { timeout: 20000 });
+            const retry = await page.evaluate(() => { const button = document.getElementById("dreams-retry"); const rect = button.getBoundingClientRect(); return { shown: !button.hidden && rect.width > 0, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }; });
+            if (!retry.shown) fail(`${label}: retry icon hidden`);
+            await page.evaluate(() => { window.__beforeReload = true; });
+            await Promise.all([page.waitForEvent("load", { timeout: 10000 }), page.mouse.click(retry.x, retry.y)]).catch(() => fail(`${label}: a tap did not reload the page`));
+            if (await page.evaluate(() => window.__beforeReload === true)) fail(`${label}: the page was not reloaded`);
+            await context.close();
         }
     },
 };

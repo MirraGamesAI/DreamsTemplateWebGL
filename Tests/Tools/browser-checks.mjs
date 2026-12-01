@@ -1,6 +1,6 @@
 // Browser checks on real Unity builds from build-matrix.mjs, in Chromium, WebKit and Firefox.
 // Usage: node Tests/Tools/browser-checks.mjs <check ...> [--version 2022.3.62f3,6000.6.7f1]
-// Checks: layout (D3), youtube (E1, E2). Builds are read from Tests/Builds/<version>/<scenario>. Exits 1 when a check fails, 2 when
+// Checks: layout (D3), youtube (E1, E2), stress (F4). Builds are read from Tests/Builds/<version>/<scenario>. Exits 1 when a check fails, 2 when
 // no check is named or a build is missing.
 import fs from "node:fs";
 import path from "node:path";
@@ -15,7 +15,7 @@ const versionIndex = argv.indexOf("--version");
 const versions = versionIndex >= 0 ? argv[versionIndex + 1].split(",") : ["2022.3.62f3", "6000.6.7f1"];
 const selected = argv.filter((value, index) => !value.startsWith("--") && !(versionIndex >= 0 && index === versionIndex + 1));
 if (!selected.length) {
-    console.log("No check named. Checks: layout, youtube.");
+    console.log("No check named. Checks: layout, youtube, stress.");
     process.exit(2);
 }
 
@@ -55,7 +55,7 @@ async function openGame(browser, name, url, options = {}) {
     if (options.portal) {
         // Embedded the way a portal embeds a game: the portal page frames the game served from its own https origin.
         await page.route(gameOrigin + "**", async (route) => route.fulfill({ response: await route.fetch({ url: url + route.request().url().slice(gameOrigin.length) }) }));
-        await page.route(options.portal, (route) => route.fulfill({ contentType: "text/html", body: `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0"><iframe src="${gameOrigin}" style="position:fixed;left:0;top:0;width:100vw;height:100vh;border:0"></iframe></body></html>` }));
+        await page.route(options.portal, (route) => route.fulfill({ contentType: "text/html", body: `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0"><iframe src="${gameOrigin}" allow="fullscreen" style="position:fixed;left:0;top:0;width:100vw;height:100vh;border:0"></iframe></body></html>` }));
         await page.goto(options.portal, { waitUntil: "load" });
         target = page.frames().find((frame) => frame.url().startsWith(gameOrigin));
     } else {
@@ -252,6 +252,134 @@ const checks = {
             await game.close();
         } finally {
             progressive.close();
+        }
+    },
+
+    // F4: the real engine under hard conditions: pixel ratio 3 in a 640x360 view; a start inside a 0x0 cross-origin
+    // frame that gets its size later (YouTube's first frame); reduced motion; blocked storage; the YouTube SDK blocked;
+    // a failed engine download (retry icon, a tap reloads). After the loader leaves no animation runs.
+    async stress({ browser, name, version, fail }) {
+        const universal = await serveFolder(buildFolder(version, "universal"));
+        const youtube = await serveFolder(buildFolder(version, "youtube"));
+        const idle = async (target, label) => {
+            await target.waitForTimeout(1000);
+            const animations = await target.evaluate(() => document.getAnimations().length);
+            if (animations !== 0) fail(`${label}: ${animations} animations after the loader left`);
+        };
+        try {
+            {
+                const label = `${name} ${version} pixel ratio 3 at 640x360`;
+                const game = await openGame(browser, name, universal.url, { viewport: { width: 640, height: 360 }, scale: 3 });
+                const state = await settle(game.page);
+                if (state.client.join() !== "640,360") fail(`${label}: canvas ${state.client}`);
+                checkScreen(state, fail, label);
+                await idle(game.page, label);
+                if (game.problems.length) fail(`${label}: ${game.problems.join("; ")}`);
+                await game.close();
+            }
+
+            {
+                const label = `${name} ${version} 0x0 frame start`;
+                const context = await browser.newContext({ viewport: { width: 800, height: 800 } });
+                const page = await context.newPage();
+                const problems = [];
+                page.on("console", (message) => { if (message.type() === "error") problems.push(`${message.text()} at ${JSON.stringify(message.location())}`); });
+                page.on("pageerror", (error) => problems.push(error.message));
+                const portal = "https://portal.dreams-template.test/";
+                await page.route(gameOrigin + "**", async (route) => route.fulfill({ response: await route.fetch({ url: universal.url + route.request().url().slice(gameOrigin.length) }) }));
+                await page.route(portal, (route) => route.fulfill({ contentType: "text/html", body: `<!DOCTYPE html><html><body style="margin:0"><iframe id="game" src="${gameOrigin}" allow="fullscreen" style="width:0;height:0;border:0;display:block"></iframe></body></html>` }));
+                await page.goto(portal, { waitUntil: "load" });
+                await page.waitForTimeout(2500);
+                await page.evaluate(() => { const frame = document.getElementById("game"); frame.style.width = "400px"; frame.style.height = "700px"; });
+                const target = page.frames().find((frame) => frame.url().startsWith(gameOrigin));
+                try {
+                    await target.waitForFunction(() => window.pageLoader.state() === "hidden" && window.templateProbe && window.templateProbe.frame > 2, null, { timeout: 30000 });
+                    const state = await settle(target);
+                    if (state.client.join() !== "400,225") fail(`${label}: canvas ${state.client}, expected 400,225`);
+                    checkScreen(state, fail, label);
+                } catch (error) {
+                    fail(`${label}: the game did not start after the frame got its size (${await target.evaluate(() => window.pageLoader.state())})`);
+                }
+                if (problems.length) fail(`${label}: ${problems.join("; ")}`);
+                await page.unrouteAll({ behavior: "ignoreErrors" });
+                await context.close();
+            }
+
+            {
+                const label = `${name} ${version} reduced motion`;
+                const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, reducedMotion: "reduce" });
+                const page = await context.newPage();
+                const problems = [];
+                page.on("console", (message) => { if (message.type() === "error") problems.push(message.text()); });
+                await page.goto(universal.url, { waitUntil: "domcontentloaded" });
+                // Playwright's Firefox driver does not emulate the setting; there only the idle state is checked.
+                const motion = await page.evaluate(() => ({
+                    emulated: matchMedia("(prefers-reduced-motion: reduce)").matches,
+                    moving: [...document.querySelectorAll(".dreams-logo-cutout")].map((element) => getComputedStyle(element).animationName),
+                }));
+                if (motion.emulated && motion.moving.some((animation) => animation !== "none")) fail(`${label}: the comet still flies (${motion.moving})`);
+                if (!motion.emulated) console.log(`  stress ${label}: not emulated by this driver`);
+                await page.waitForFunction(() => window.pageLoader.state() === "hidden" && window.templateProbe && window.templateProbe.frame > 2, null, { timeout: 30000 });
+                await idle(page, label);
+                if (problems.length) fail(`${label}: ${problems.join("; ")}`);
+                await context.close();
+            }
+
+            {
+                const label = `${name} ${version} blocked storage`;
+                const block = () => {
+                    for (const storage of ["localStorage", "sessionStorage"]) {
+                        Object.defineProperty(window, storage, { configurable: true, get() { throw new DOMException("The operation is insecure.", "SecurityError"); } });
+                    }
+                };
+                const game = await openGame(browser, name, universal.url, { init: [block] });
+                const memory = await game.page.evaluate(() => { localStorage.setItem("dreams", "1"); return localStorage.getItem("dreams"); });
+                if (memory !== "1") fail(`${label}: storage fallback returned ${memory}`);
+                if (game.problems.length) fail(`${label}: ${game.problems.join("; ")}`);
+                await game.close();
+            }
+
+            {
+                const label = `${name} ${version} YouTube SDK blocked`;
+                const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+                const page = await context.newPage();
+                const problems = [];
+                page.on("console", (message) => { if (message.type() === "error" && !/Failed to load resource|net::ERR|blocked/i.test(message.text())) problems.push(message.text()); });
+                page.on("pageerror", (error) => problems.push(error.message));
+                await page.route(youtubeSdk, (route) => route.abort());
+                await page.goto(youtube.url, { waitUntil: "load" });
+                try {
+                    await page.waitForFunction(() => window.pageLoader.state() === "hidden" && window.templateProbe && window.templateProbe.frame > 2, null, { timeout: 30000 });
+                } catch (error) {
+                    fail(`${label}: the game did not start (${await page.evaluate(() => window.pageLoader.state())})`);
+                }
+                if (problems.length) fail(`${label}: ${problems.join("; ")}`);
+                await page.unrouteAll({ behavior: "ignoreErrors" });
+                await context.close();
+            }
+
+            {
+                const label = `${name} ${version} offline engine`;
+                const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+                const page = await context.newPage();
+                await page.route("**/*.wasm*", (route) => route.abort("internetdisconnected"));
+                await page.goto(universal.url, { waitUntil: "load" });
+                try {
+                    await page.waitForFunction(() => window.pageLoader.state() === "failed", null, { timeout: 30000 });
+                    const retry = await page.evaluate(() => { const button = document.getElementById("dreams-retry"); const rect = button.getBoundingClientRect(); return { shown: !button.hidden && rect.width > 0, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }; });
+                    if (!retry.shown) fail(`${label}: retry icon hidden`);
+                    await page.unrouteAll({ behavior: "ignoreErrors" });
+                    await page.evaluate(() => { window.__beforeReload = true; });
+                    await Promise.all([page.waitForEvent("load", { timeout: 15000 }), page.mouse.click(retry.x, retry.y)]);
+                    await page.waitForFunction(() => window.pageLoader.state() === "hidden" && window.templateProbe && window.templateProbe.frame > 2, null, { timeout: 30000 });
+                } catch (error) {
+                    fail(`${label}: ${error.message.split("\n")[0]} (${await page.evaluate(() => window.pageLoader && window.pageLoader.state()).catch(() => "no page")})`);
+                }
+                await context.close();
+            }
+        } finally {
+            universal.close();
+            youtube.close();
         }
     },
 };
