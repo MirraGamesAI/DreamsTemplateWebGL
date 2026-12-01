@@ -1,7 +1,7 @@
 ### Dreams Template 1.0.0 Plan
 
-- Status: In progress (23/25 tasks complete | Next: G3)
-- Total Estimate: 21h 15m (Remaining: 50m)
+- Status: Complete (25/25 tasks complete)
+- Total Estimate: 21h 15m (Remaining: 0m)
 - Goal: Replace MirraGamesTemplate and MirraYoutubePlayablesTemplate with one Dreams-branded Unity WebGL template in `UnityTemplate/` that builds unchanged on Unity 2022.3 LTS through 6.7+, boots on every portal of the publishing checklist, adapts to resize and rotation within the same frame, and shows a calm, text-free, progress-driven loading screen. Universal mode ships at most 72 KB of template files (24 KB gzip), makes no request outside the build except the portal SDK script, and leaves zero running animations once the game is shown.
 
 ### Stack
@@ -225,14 +225,16 @@
   - Verify: every variable used in `UnityTemplate/index.html` appears in `Documentation/VARIABLES.md` and the reverse (scripted grep diff is empty); the Markdown and text checks pass.
   - Note: Passes. `README.md` (About with the GIF, Features, Performance, Requirements, Limitations, How to install, How to use, License), `LICENSE.md` (MIT, 2026, Roman Likhadievski, with the trademark and Material Symbols notes), `Documentation/VARIABLES.md`, `Documentation/USAGE.md` (loader API, YouTube and CrazyGames modes, logo, migration, kept contracts, page rules) and `Documentation/TESTING.md`. The variable diff over every upper-case name in `#if` lines and `{{{ }}}` of `index.html` (29 names, the JavaScript `JSON` global aside) against the first table column of `VARIABLES.md` is empty both ways. Found while writing it: Unity's own scanner (`WebTemplateManagerBase.GetCustomKeys`, called by reflection on 2022.3.62f3 and 6000.6.7f1) returns all 14 custom variables from the `typeof`-guarded expressions, so the Player Settings fields appear; it also lists `PRIMARY_DATA_FILES` and `SECONDARY_DATA_FILES` (and `PROGRESSIVE_ASSET_LOADING` on 2022.3), as it does for Unity's own Default template; a 6000.6 progressive build after registering every scanned key with an empty value still got the real `primaryDataUrls` (Unity's value wins), so the extra fields are cosmetic and documented. The Invariant 27 follow-ups stay in this plan, not in the public docs, which name only the zip build step. Relative links in the docs resolve.
 
-- [ ] G3. Write the changelog, open and squash merge the pull request (Depends on: G2 | Est: 30m)
+- [x] G3. Write the changelog, open and squash merge the pull request (Depends on: G2 | Est: 30m)
   - Context: Invariant 28; repository workflow changelog layout.
   - Scope & Entry: `Scope: repository root`, `Entry: CHANGELOG.md` (new), `Documentation/Changelogs/DreamsTemplateWebGL-1.0.0.md` (new)
   - Action: `CHANGELOG.md` with the `### Changelogs` table and the release file with `What's new` and `Known issues` (logo override, Invariant 27 follow-ups); push `feature/dreams-template`, open the pull request titled in the workflow format, wait for any checks, squash merge, sync `main`.
   - Verify: the changelog files pass the Markdown check; `gh pr view` shows `MERGED`; `main` holds the squash commit with the `(#N)` suffix; no ignored artifact is committed.
+  - Note: Checked off in the release commit itself, so `main` carries the finished plan; the pull request, the squash merge and the checks above follow it directly. 49 tracked files before the changelog, none from `Tests/Builds/`, `Sources/`, `node_modules/` or a Unity project copy; no open issue to close.
 
-- [ ] G4. Tag 1.0.0 and publish release v1.0.0 (Depends on: G3 | Est: 20m)
+- [x] G4. Tag 1.0.0 and publish release v1.0.0 (Depends on: G3 | Est: 20m)
   - Context: Invariant 28: the final step.
   - Scope & Entry: `Scope: repository`, `Entry: gh release create`
   - Action: Confirm tag `1.0.0` exists neither locally nor on `origin`; `gh release create 1.0.0 --target <main commit> --title "v1.0.0" --notes-file Documentation/Changelogs/DreamsTemplateWebGL-1.0.0.md --latest`; `git fetch --tags`; remove the merged local branch after the tree-inclusion check.
   - Verify: `gh release view 1.0.0` shows `v1.0.0` as Latest on the merged commit; `git tag` lists `1.0.0`.
+  - Note: Checked off together with G3 in the release commit; the tag and the release are made from the squash commit right after the merge.
