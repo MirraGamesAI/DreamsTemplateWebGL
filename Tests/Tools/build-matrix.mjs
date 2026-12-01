@@ -59,10 +59,20 @@ function prepareProject(version, name) {
     }
     for (const folder of ["Editor", "Scripts", "Plugins"]) copyFolder(path.join(sources, "Assets", folder), path.join(project, "Assets", folder));
     copyFolder(template, path.join(project, "Assets", "WebGLTemplates", "DreamsTemplate"));
-    const manifest = path.join(project, "Packages", "manifest.json");
-    const wanted = fs.readFileSync(path.join(sources, "Packages", "manifest.json"), "utf8");
-    if (!fs.existsSync(manifest) || fs.readFileSync(manifest, "utf8") !== wanted) {
-        fs.writeFileSync(manifest, wanted);
+    // The copy keeps Unity's default package list, like a real game project: removing built-in modules makes newer
+    // editors strip engine code the core still calls (6000.6 halts in ContentLoadingSystem.ProcessResults). The
+    // committed manifest only names what the test scene needs on top.
+    const manifestPath = path.join(project, "Packages", "manifest.json");
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    const required = JSON.parse(fs.readFileSync(path.join(sources, "Packages", "manifest.json"), "utf8")).dependencies;
+    let changed = false;
+    for (const [name, version] of Object.entries(required)) {
+        if (manifest.dependencies[name]) continue;
+        manifest.dependencies[name] = version;
+        changed = true;
+    }
+    if (changed) {
+        fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
         fs.rmSync(path.join(project, "Packages", "packages-lock.json"), { force: true });
     }
     return project;
