@@ -16,6 +16,9 @@ if (!selected.length) {
 }
 if (shots) fs.mkdirSync(shots, { recursive: true });
 
+// The brand D path, the reference for the landed logo, from the geometry sheet.
+const brandD = /var dPath = "([^"]+)"/.exec(fs.readFileSync(new URL("./brand-geometry.html", import.meta.url), "utf8"))[1];
+
 // Opens a scenario and records console errors, page errors and failed requests until the caller is done.
 async function open(browser, url, viewport, options = {}) {
     const contextOptions = { viewport, deviceScaleFactor: options.scale || 1, reducedMotion: options.reducedMotion || "no-preference" };
@@ -188,14 +191,18 @@ const checks = {
         }
     },
 
-    // The traveling hole: with every animation paused at chosen times, the star slot is filled before the flight and
-    // empty after it, and the landed logo matches the plain brand D within antialiasing.
+    // The comet intro: with every animation paused at chosen times, the star slot and the swoosh area at the lower left
+    // are filled before the flight (a solid D) and empty after it, and the landed logo matches the plain brand D within
+    // antialiasing.
     async cutout({ browser, name, base, fail }) {
         const { context, page, problems } = await open(browser, base + "?hideAfter=-1&stall=600000", { width: 1280, height: 720 });
         await page.waitForTimeout(300);
         const region = await page.evaluate(() => {
             const rect = document.getElementById("dreams-logo").getBoundingClientRect();
-            return { x: Math.floor(rect.left) - 4, y: Math.floor(rect.top) - 4, width: Math.ceil(rect.width) + 8, height: Math.ceil(rect.height) + 8, slotX: rect.left + rect.width * 0.488, slotY: rect.top + rect.height * 49.6 / 101 };
+            return {
+                x: Math.floor(rect.left) - 4, y: Math.floor(rect.top) - 4, width: Math.ceil(rect.width) + 8, height: Math.ceil(rect.height) + 8,
+                points: [[rect.left + rect.width * 0.488, rect.top + rect.height * 49.6 / 101], [rect.left + rect.width * 0.14, rect.top + rect.height * 90 / 101]],
+            };
         });
         async function at(time) {
             await page.evaluate(async (time) => {
@@ -207,7 +214,7 @@ const checks = {
             return page.screenshot({ clip: { x: region.x, y: region.y, width: region.width, height: region.height } });
         }
         async function measure(first, second) {
-            return page.evaluate(async ({ first, second, slot }) => {
+            return page.evaluate(async ({ first, second, points }) => {
                 async function pixels(base64) {
                     const image = new Image();
                     image.src = "data:image/png;base64," + base64;
@@ -220,13 +227,16 @@ const checks = {
                     return context.getImageData(0, 0, image.width, image.height);
                 }
                 const a = await pixels(first);
-                let brightness = 0;
-                for (let y = slot.y - 2; y <= slot.y + 2; y++) {
-                    for (let x = slot.x - 2; x <= slot.x + 2; x++) {
-                        const index = (y * a.width + x) * 4;
-                        brightness += (a.data[index] + a.data[index + 1] + a.data[index + 2]) / 3 / 25;
+                const brightness = points.map(([px, py]) => {
+                    let sum = 0;
+                    for (let y = py - 2; y <= py + 2; y++) {
+                        for (let x = px - 2; x <= px + 2; x++) {
+                            const index = (y * a.width + x) * 4;
+                            sum += (a.data[index] + a.data[index + 1] + a.data[index + 2]) / 3 / 25;
+                        }
                     }
-                }
+                    return sum;
+                });
                 let differing = 0;
                 if (second) {
                     const b = await pixels(second);
@@ -235,7 +245,7 @@ const checks = {
                     }
                 }
                 return { brightness, differing, total: a.width * a.height };
-            }, { first: first.toString("base64"), second: second ? second.toString("base64") : null, slot: { x: Math.round(region.slotX - region.x), y: Math.round(region.slotY - region.y) } });
+            }, { first: first.toString("base64"), second: second ? second.toString("base64") : null, points: region.points.map(([x, y]) => [Math.round(x - region.x), Math.round(y - region.y)]) });
         }
 
         const before = await measure(await at(100));
@@ -243,18 +253,19 @@ const checks = {
         if (shots) fs.writeFileSync(path.join(shots, `cutout-${name}-middle.png`), middle);
         const landed = await at(1750);
         if (shots) fs.writeFileSync(path.join(shots, `cutout-${name}-landed.png`), landed);
-        await page.evaluate(() => {
+        await page.evaluate((brandPath) => {
             const shape = document.querySelector(".dreams-logo-body > path");
             shape.removeAttribute("mask");
-            shape.setAttribute("d", shape.getAttribute("d").replace(/M40\.9246 58\.339[^M]*$/, ""));
-        });
+            shape.setAttribute("d", brandPath);
+        }, brandD);
         await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         const reference = await page.screenshot({ clip: { x: region.x, y: region.y, width: region.width, height: region.height } });
         const after = await measure(landed, reference);
-        if (before.brightness < 100) fail(`${name}: star slot not filled before the flight (brightness ${before.brightness.toFixed(0)})`);
-        if (after.brightness > 70) fail(`${name}: star slot not empty after the flight (brightness ${after.brightness.toFixed(0)})`);
+        const names = ["star slot", "swoosh area"];
+        before.brightness.forEach((value, index) => { if (value < 100) fail(`${name}: ${names[index]} not filled before the flight (brightness ${value.toFixed(0)})`); });
+        after.brightness.forEach((value, index) => { if (value > 70) fail(`${name}: ${names[index]} not empty after the flight (brightness ${value.toFixed(0)})`); });
         if (after.differing > after.total * 0.005) fail(`${name}: landed logo differs from the brand D in ${after.differing} of ${after.total} pixels`);
-        console.log(`  cutout ${name}: slot ${before.brightness.toFixed(0)} -> ${after.brightness.toFixed(0)}, ${after.differing} of ${after.total} pixels differ from the plain D`);
+        console.log(`  cutout ${name}: slot ${before.brightness[0].toFixed(0)} -> ${after.brightness[0].toFixed(0)}, swoosh ${before.brightness[1].toFixed(0)} -> ${after.brightness[1].toFixed(0)}, ${after.differing} of ${after.total} pixels differ from the plain D`);
         for (const problem of problems) fail(`${name}: ${problem}`);
         await context.close();
     },

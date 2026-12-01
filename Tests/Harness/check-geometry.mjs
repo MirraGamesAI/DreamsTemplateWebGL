@@ -15,7 +15,7 @@ for (const { name, browser } of await launchBrowsers()) {
         const tab = await browser.newPage({ viewport: { width: 1100, height: 900 } });
         await tab.goto(page);
         const result = await tab.evaluate(() => window.geometryResult);
-        const pass = !result.error && !result.leaked && result.gapWide === 0 && result.overlapWide === 0 && result.outsideWide === 0;
+        const pass = !result.error && !result.leaked && result.gapWide === 0 && result.overlapWide === 0 && result.outsideWide === 0 && result.cometWide === 0;
         failed ||= !pass;
         console.log(`${name}: ${pass ? "pass" : "fail"} ${JSON.stringify(result)}`);
         if (screenshot && name === "chromium") await tab.screenshot({ path: screenshot, fullPage: true });

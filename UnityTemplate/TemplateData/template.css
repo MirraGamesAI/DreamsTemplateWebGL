@@ -175,9 +175,9 @@ svg, canvas, img {
     to { opacity: 1; }
 }
 
-/* The star-shaped hole travels. The logo is the D with its star area filled, masked by a cut-out of the star outline.
-   The cut-out starts small outside the lower left, rises along the swoosh, turns and grows, and lands on its slot,
-   which leaves exactly the brand icon. Units are the icon's user units; the cut-out turns around the star center
+/* A comet carves the logo. The logo starts as a solid D, masked by one cut-out made of the star and its swoosh trail.
+   The cut-out starts small outside the lower left, rises along the swoosh, turns and grows, and lands in place, which
+   leaves exactly the brand icon. Units are the icon's user units; the cut-out turns around the star center
    (48.8, 49.6). A 0.25 s hold comes first, then 10 ease-out samples of the flight curve over 1.5 s. */
 .dreams-logo-cutout {
     transform-box: view-box;

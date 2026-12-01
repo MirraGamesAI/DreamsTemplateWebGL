@@ -27,6 +27,10 @@
             <figcaption>Star alone</figcaption>
         </figure>
         <figure>
+            <svg viewBox="-16 -2 124 120"><path class="solid-d" fill="#3A3A45"/><path class="trail" fill="#42A5FB" fill-opacity="0.55"/><path class="star" fill="#DA5FE7" fill-opacity="0.55"/></svg>
+            <figcaption>Solid D, trail and star cut-outs</figcaption>
+        </figure>
+        <figure>
             <svg viewBox="-12 0 124 120"><path class="d-body" fill="#3A3A45"/><path id="flight" fill="none" stroke="#42A5FB" stroke-width="0.8"/><g id="flight-points"></g></svg>
             <figcaption>Flight curve of the star center</figcaption>
         </figure>
@@ -42,6 +46,13 @@
         // The star: the same contour segments from the start of the bottom arm (40.92, 58.34) around all four tips to the
         // end of the left arm (36.41, 53.34), closed by a short concave curve across the mouth of the swoosh channel.
         var starPath = "M40.9246 58.339C41.2662 58.4053 42.2545 62.244 42.5707 63.816C43.1902 66.8415 43.5202 69.9189 43.5559 73.0067C43.5914 74.8007 43.4031 75.5502 43.5 77.5C43.5969 79.4498 44.3531 79.0921 45 77.5C45.6469 75.9079 47.5789 71.0351 49.0944 68.0842C49.632 66.9347 50.1996 65.7754 50.8796 64.7023C56.6741 55.5624 64.836 56.2555 74.4292 55.5529C75.4598 55.4774 75.8066 55.5529 77.5 55.5C78.8102 55.4591 79.5959 55.6443 79.5959 54.9784C79.5959 53.4969 69.4971 50.8573 68.155 50.1199C65.1937 48.4931 60.9674 46.6346 58.7972 43.91C54.684 38.7463 54.5011 30.7317 54.1397 24.4307C54.0883 23.5362 54.5 18.5 53.5724 18.4379C52.9979 18.3995 52.2334 22.8086 51.9135 23.6991C50.0332 28.8928 47.922 35.513 43.8042 39.4791C38.4896 44.1809 31.0622 43.7116 24.4617 44.3484C23.2263 44.4676 17.9804 44.5001 17.9933 45.1323C18.0107 45.9851 23.0107 46.9851 23.0107 46.9851C23.0107 46.9851 27.2579 48.4803 29.1562 49.2645C31.3127 50.1556 34.7271 51.7839 36.4108 53.3413C37.6 54.45 39.5 56.6 40.9246 58.339Z";
+
+        // Comet intro: the logo starts as a solid D (the brand D closed at the lower left, its bottom-left corner mirroring
+        // the top-left one) and the star plus its trail fly in as one cut-out. The trail is bounded by the verbatim comma
+        // and tail edges of the brand D, overlaps the star interior at the mouth and runs past the solid outline, so
+        // solid D minus star minus trail is exactly the brand D.
+        var solidPath = "M6.7971 0.0398586C10.2661 -0.0429621 14.055 0.0289137 17.544 0.0293111L38.0807 0.0274766L50.6512 0.0264375C55.3283 0.0270795 59.3837 -0.0753075 64.0219 0.750668C75.4325 2.80306 85.5585 9.30759 92.1679 18.8306C96.5994 25.181 99.2506 32.6012 99.8466 40.3214C100.094 43.6883 99.9549 47.5224 99.9796 50.9294C100.012 55.4196 100.102 59.5982 99.295 64.0484C97.2189 75.5201 90.646 85.6875 81.0365 92.2909C74.7543 96.6184 67.4477 99.225 59.8445 99.8505C56.6059 100.092 52.667 99.9673 49.3403 99.9722C49.3403 99.9722 46.1746 100.204 44.1657 99.9851L6.7971 99.9601C4.67815 99.8806 3.23619 99.5239 1.70069 97.9463C-0.218429 95.9746 0.00547131 93.5467 0.0103028 91.0159L0.0129939 67.6094L0.0135748 28.8145L0.0127799 13.5216L0.0103028 8.98407C0.00547131 6.45329 -0.218429 4.02544 1.70069 2.0537C3.23619 0.476097 4.67815 0.119439 6.7971 0.0398586Z";
+        var trailPath = "M44.1657 99.9851C42.0332 99.7525 39.4717 98.845 37.5 98C34 96.5 32.3025 94.2711 29.9354 90.857C26.8833 86.4552 26.3347 81.5575 27.3377 76.3908C28.7064 69.0139 33.4829 63.1706 39.5681 59.0238C39.8867 58.8067 40.583 58.2726 40.9246 58.339L43.5 53.8L36.4108 53.3413C36.4108 53.3413 25 59.5 20.5 62.5C11.5 69 2.61797 81.1029 2.61797 81.1029C2.61797 81.1029 1.82216 82.6448 1 82.5C0.14581 82.3495 0.0130853 82.6713 0.012963 80.5104L-14 80.5104L-14 114L44.1657 114Z";
 
         // Mouth of the swoosh channel, used only to seal the hole for the flood fill below.
         var mouth = [36.4108, 53.3413, 40.9246, 58.339];
@@ -73,6 +84,8 @@
         document.getElementById("source-d").setAttribute("d", dPath);
         byClass("d-body", "d", dPath);
         byClass("star", "d", starPath);
+        byClass("solid-d", "d", solidPath);
+        byClass("trail", "d", trailPath);
 
         function bezier(points, t) {
             var u = 1 - t;
@@ -127,6 +140,13 @@
             var body = mask(function (context) { context.fill(new Path2D(dPath)); });
             var star = mask(function (context) { context.fill(new Path2D(starPath)); });
 
+            var comet = mask(function (context) {
+                context.fill(new Path2D(solidPath));
+                context.globalCompositeOperation = "destination-out";
+                context.fill(new Path2D(starPath));
+                context.fill(new Path2D(trailPath));
+            });
+
             var hole = new Uint8Array(width * height);
             var stack = [Math.round(starCenter[1] * scale) * width + Math.round(starCenter[0] * scale)];
             if (sealed[stack[0]]) return { error: "star center is not inside the hole" };
@@ -159,7 +179,8 @@
                 starArea: starArea,
                 gapWide: wide(function (at) { return hole[at] && !star[at]; }),
                 overlapWide: wide(function (at) { return star[at] && body[at]; }),
-                outsideWide: wide(function (at) { return star[at] && !hole[at] && !body[at]; })
+                outsideWide: wide(function (at) { return star[at] && !hole[at] && !body[at]; }),
+                cometWide: wide(function (at) { return comet[at] !== body[at]; })
             };
         }
 
