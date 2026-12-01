@@ -1,7 +1,7 @@
 ### Dreams Template 1.0.0 Plan
 
-- Status: In progress (19/25 tasks complete | Next: F3)
-- Total Estimate: 21h 15m (Remaining: 4h 40m)
+- Status: In progress (20/25 tasks complete | Next: F4)
+- Total Estimate: 21h 15m (Remaining: 3h 55m)
 - Goal: Replace MirraGamesTemplate and MirraYoutubePlayablesTemplate with one Dreams-branded Unity WebGL template in `UnityTemplate/` that builds unchanged on Unity 2022.3 LTS through 6.7+, boots on every portal of the publishing checklist, adapts to resize and rotation within the same frame, and shows a calm, text-free, progress-driven loading screen. Universal mode ships at most 72 KB of template files (24 KB gzip), makes no request outside the build except the portal SDK script, and leaves zero running animations once the game is shown.
 
 ### Stack
@@ -195,11 +195,12 @@
   - Verify: every build exits 0 and reaches a running scene in Chromium with 0 console errors; results table recorded as a `Note:` line.
   - Note: Passes. 25 builds exit 0: 2022.3.62f3 (universal, uncompressed, logo-off, wait, portrait, youtube, unregistered; progressive and youtube-progressive skip, no such setting), 6000.0.85f1, 6000.3.27f1 and 6000.5.11f1 (universal, youtube, unregistered), 6000.6.7f1 (all 9 scenarios). `node Tests/Tools/smoke-build.mjs <folders>` (now many folders per run, the YouTube SDK answered by the mock, YouTube builds expected to wait) passes every build in Chromium, WebKit and Firefox: 75 runs, 0 console errors, 0 dialogs; 1.7 to 3.5 s to the game, 3.7 to 8.3 s with a wait or YouTube (the probe content stage takes 2 s). Found: Unity 6.6 progressive asset loading names each data file in its virtual file system after its URL and strips only `.gz` and `.br` (`UnityLoader.js` `createDataFile`), so a progressive build with Decompression Fallback (`.unityweb`) never starts, with Unity's own templates too (reproduced with a Minimal-template page); the rig builds `progressive` uncompressed and the release lists it as a known Unity issue. The same rule broke YouTube mode with progressive loading, where unzipped files became blob URLs and so wrong file names: progressive builds now keep their URLs and are answered from memory, matched by absolute URL (new `youtube-progressive` scenario; the matrix zips every listed data file; `browser-checks.mjs youtube` and the harness `youtube` progressive case pass in all 3 engines).
 
-- [ ] F3. Run the publishing checklist tools (Depends on: F2 | Est: 45m)
+- [x] F3. Run the publishing checklist tools (Depends on: F2 | Est: 45m)
   - Context: The template must pass every template-owned automated item: A1, A9, A11, A12, A13, A15, A16, A18, D18, E5, E8, F10, F22, G10, G22.
   - Scope & Entry: `Scope: Tests/Builds/`, `Entry: D:/github-mirragames-ai/AgentSkillsWebGL/Plugin/tools/static-checks.mjs`, `verify-build.mjs`
   - Action: Run the static checks and the browser harness on the 6000.6.7f1 `universal` and `youtube` builds and on the 2022.3.62f3 `universal` build; fix template findings; list tool findings caused only by follow-ups of Invariant 27 as known.
   - Verify: every listed item reports `pass`, or is listed in this plan with the Invariant 27 follow-up that clears it.
+  - Note: Passes with no template finding to fix. `static-checks.mjs` passes A7, A8, A9, A16, A18, E5 and G22 on 6000.6.7f1 `universal` and `youtube` and 2022.3.62f3 `universal`. `verify-build.mjs --browser chrome --headless` (all 7 runs) exits 0 on the 3 builds: 12, 15 and 12 items pass, 0 fail, the rest need play or a portal; every run (desktop, mobile, no compression headers, other host, outside hosts blocked, corrupt save, blocked storage) reaches a running engine with 0 errors, in 0.8 to 1.8 s (`universal`) and 2.1 to 3.2 s (`youtube`, which waits for the scene). Items the tool leaves to a person, covered here: A12 by the matrix page check (the SDK is the first script of every YouTube build); A13 passes for YouTube (`www.youtube.com` blocked) and F4 adds a blocked CrazyGames SDK; A15 by 0 console errors in the 75 smoke runs with real input; E8 by the harness and real-build order checks (`firstFrameReady` after the first loader paint, before `gameReady`). Items outside the tools: A1 and G10 by `checks.mjs shell`, F10 and F22 by `checks.mjs guards` (Escape keeps its default; during a YouTube pause the gate keeps keyboard defaults). No item depends on an Invariant 27 follow-up.
 
 - [ ] F4. Run the browser stress matrix and size budget (Depends on: F3 | Est: 1h 45m)
   - Context: The rock-solid claim: Invariants 8, 18 and 21 under real engines, pixel ratios and failure modes.
