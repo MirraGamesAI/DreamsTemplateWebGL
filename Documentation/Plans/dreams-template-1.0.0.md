@@ -1,7 +1,7 @@
 ### Dreams Template 1.0.0 Plan
 
-- Status: In progress (3/21 tasks complete | Next: B1)
-- Total Estimate: 18h 55m (Remaining: 17h 5m)
+- Status: In progress (4/21 tasks complete | Next: B2)
+- Total Estimate: 18h 55m (Remaining: 16h 5m)
 - Goal: Replace MirraGamesTemplate and MirraYoutubePlayablesTemplate with one Dreams-branded Unity WebGL template in `UnityTemplate/` that builds unchanged on Unity 2022.3 LTS through 6.7+, boots on every portal of the publishing checklist, adapts to resize and rotation within the same frame, and shows a calm, text-free, progress-driven loading screen. Universal mode ships at most 40 KB of uncompressed template files, makes no request outside the build except the portal SDK script, and leaves zero running animations once the game is shown.
 
 ### Stack
@@ -72,11 +72,12 @@
 
 ### B. Loading Experience (Depends on: A | Est: 5h 15m)
 
-- [ ] B1. Build the page shell and base styles (Depends on: A3 | Est: 1h)
+- [x] B1. Build the page shell and base styles (Depends on: A3 | Est: 1h)
   - Context: Sets the DOM, z-order, head order and the no-scroll, no-select, no-drag, zero-text base (Invariants 4, 15, 20 CSS part, 21, 22).
   - Scope & Entry: `Scope: UnityTemplate/`, `Entry: UnityTemplate/index.html`, `UnityTemplate/TemplateData/template.css`, `UnityTemplate/TemplateData/favicon.svg` (new)
   - Action: `<head>` in the order of Invariant 15 with `#if` blocks; inline config object; SVG sprite from A2; body layers: `#dreams-background` (far and near layers), `#unity-container` holding `#unity-canvas` (`tabindex="-1"`), `#dreams-loader` (logo, bar, error button), `#dreams-rotate`. CSS: brand tokens, resets, full-bleed fixed root, base guards.
   - Verify: harness default scenario in Chromium, WebKit and Firefox at 1280x720 and 375x812: `document.body.innerText.trim() === ""`, `document.scrollingElement.scrollHeight === innerHeight`, no console error.
+  - Note: `node Tests/Harness/checks.mjs shell` passes in all 3 engines. `SHOW_LOGO` false is applied in markup through `#if` on the `<html>` line (class `dreams-no-logo`), so no frame ever shows the logo; `template.js` repeats it for the harness. Portal conditions use only `==`, `||`, `&&` and `!` with no nested `#if`, for the Unity evaluator. HTML carries no `style` attributes (YouTube CSP). `window.dreamsTemplate` exposes parsed `settings` for tests.
 
 - [ ] B2. Build the background icon grid with depth approach (Depends on: B1 | Est: 1h)
   - Context: The owner's design: random icons in a grid moving toward the viewer as loading progresses (Invariants 6, 8).

@@ -1,0 +1,197 @@
+/* Dreams WebGL template. Only transform and opacity animate; nothing here depends on the Unity preprocessor. */
+
+:root {
+    --dreams-obsidian: #14141D;
+    --dreams-iron: #3A3A45;
+    --dreams-blue: #42A5FB;
+    --dreams-violet: #8A63FF;
+    --dreams-pink: #DA5FE7;
+    --dreams-logo-size: clamp(64px, 16vmin, 144px);
+    --dreams-bar-width: calc(var(--dreams-logo-size) * 1.25);
+    --dreams-bar-height: clamp(4px, 0.9vmin, 7px);
+    --dreams-gap: calc(var(--dreams-logo-size) * 0.26);
+    --dreams-safe-top: env(safe-area-inset-top, 0px);
+    --dreams-safe-right: env(safe-area-inset-right, 0px);
+    --dreams-safe-bottom: env(safe-area-inset-bottom, 0px);
+    --dreams-safe-left: env(safe-area-inset-left, 0px);
+}
+
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+/* No page scroll, pull-to-refresh, zoom, selection, callout, tap flash or image drag anywhere. */
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--dreams-obsidian);
+    overscroll-behavior: none;
+    touch-action: none;
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+
+body {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+}
+
+svg, canvas, img {
+    -webkit-user-drag: none;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+#dreams-sprite {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+}
+
+/* Background: brand glows over obsidian, icon layers added by template.js. */
+#dreams-background {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    overflow: hidden;
+    pointer-events: none;
+    background:
+        radial-gradient(ellipse 70% 60% at 18% 12%, rgba(138, 99, 255, 0.20), rgba(138, 99, 255, 0) 70%),
+        radial-gradient(ellipse 70% 60% at 85% 92%, rgba(66, 165, 251, 0.14), rgba(66, 165, 251, 0) 70%),
+        var(--dreams-obsidian);
+}
+
+/* Game area, inset by the safe area. The canvas stays invisible but laid out until the loader leaves. */
+#unity-container {
+    position: fixed;
+    top: var(--dreams-safe-top);
+    right: var(--dreams-safe-right);
+    bottom: var(--dreams-safe-bottom);
+    left: var(--dreams-safe-left);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 0.5s ease, visibility 0s linear 0.5s;
+}
+
+.dreams-game-visible #unity-container {
+    visibility: visible;
+    opacity: 1;
+    transition: opacity 0.5s ease, visibility 0s linear 0s;
+}
+
+#unity-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    flex: none;
+    background: transparent;
+    outline: none;
+    touch-action: none;
+}
+
+/* Loader: logo above the bar, centered on the whole viewport. */
+#dreams-loader {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--dreams-gap);
+    transition: opacity 0.4s ease;
+}
+
+#dreams-logo {
+    position: relative;
+    width: var(--dreams-logo-size);
+    height: calc(var(--dreams-logo-size) * 1.01);
+    flex: none;
+}
+
+.dreams-no-logo #dreams-logo {
+    display: none;
+}
+
+.dreams-logo-body {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+#dreams-bar {
+    position: relative;
+    width: var(--dreams-bar-width);
+    height: var(--dreams-bar-height);
+    flex: none;
+    overflow: hidden;
+    border-radius: var(--dreams-bar-height);
+    background: rgba(255, 255, 255, 0.08);
+}
+
+#dreams-retry {
+    width: calc(var(--dreams-logo-size) * 0.42);
+    height: calc(var(--dreams-logo-size) * 0.42);
+    min-width: 44px;
+    min-height: 44px;
+    flex: none;
+    border: none;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    color: #FFFFFF;
+    cursor: pointer;
+    outline: none;
+}
+
+#dreams-retry svg {
+    display: block;
+    width: 60%;
+    height: 60%;
+    margin: auto;
+    fill: currentColor;
+}
+
+/* Rotate hint for single-orientation games on phones held the other way. */
+#dreams-rotate {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(20, 20, 29, 0.88);
+}
+
+#dreams-rotate svg {
+    width: clamp(56px, 18vmin, 96px);
+    height: clamp(56px, 18vmin, 96px);
+    fill: #FFFFFF;
+}
