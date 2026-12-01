@@ -1,7 +1,7 @@
 ### Dreams Template 1.0.0 Plan
 
-- Status: In progress (8/21 tasks complete | Next: C1)
-- Total Estimate: 18h 55m (Remaining: 11h 50m)
+- Status: In progress (9/21 tasks complete | Next: C2)
+- Total Estimate: 18h 55m (Remaining: 10h 20m)
 - Goal: Replace MirraGamesTemplate and MirraYoutubePlayablesTemplate with one Dreams-branded Unity WebGL template in `UnityTemplate/` that builds unchanged on Unity 2022.3 LTS through 6.7+, boots on every portal of the publishing checklist, adapts to resize and rotation within the same frame, and shows a calm, text-free, progress-driven loading screen. Universal mode ships at most 40 KB of uncompressed template files, makes no request outside the build except the portal SDK script, and leaves zero running animations once the game is shown.
 
 ### Stack
@@ -38,7 +38,8 @@
 22. Code rules: no optional chaining, nullish coalescing or class fields; no CSS container queries or `:has`. Each boot step is isolated in `try`/`catch` and a failing step never blocks the game. New element ids start with `dreams-`.
 23. Unity `.meta` files with fixed random GUIDs are committed for every template file and folder.
 24. Rejected alternatives: per-portal runtime logo switch (unneeded after the override in 3); generic `PLATFORM_SDK_URL` plus zip flag (two settings that must agree); always waiting for the game (games without a `hide()` call sit behind the loader); star flight tied to progress (stalls in mid-air); `requestAnimationFrame` progress smoothing (main-thread cost during engine compile); CSS-rotated oversized pattern element (GPU memory on phones).
-25. Follow-ups outside this repository, not tasks here: MirraSDK5 `YouTubePlayablesBuildProcessor` and Toolkit template import (`YT_TEMPLATE_NAME`); AgentSkillsWebGL `tools/unity/WebGLPortBuild.cs` (set `YOUTUBE_PLAYABLES` instead of switching the template), `tools/unity/WebGLPortSettings.cs` (recommended template), `tools/static-checks.mjs` URL allowlist, and skill texts that name MirraGamesTemplate or `unityApp.js`; checklist hints of A18 and G2.
+26. Unity template variables (found in C1 on 2022.3.62f3): Unity's `Preprocess.js` defines only the variables the editor passes, and any other name is a `ReferenceError` that fails the build. The editor passes a custom variable only when its name is registered in the internal `PlayerSettings.templateCustomKeys`, which the Player Settings window fills when the template is selected there; `PlayerSettings.SetTemplateCustomValue` ignores unregistered names, and clearing the names does not drop stored values. Therefore every variable reference in `index.html`, custom or version-dependent built-in, is guarded with `typeof` (a project that never opened Player Settings builds with defaults), the harness preprocessor throws on undefined names exactly like Unity, and batch tools that set values register the names first (`TemplateBuild.RegisterTemplateKeys`, by reflection). Values arrive as JavaScript strings (`"16/9"`); booleans are tested with `/^(true|1)$/i.test(String(X))` so a bare `true` or `1` also works.
+27. Follow-ups outside this repository, not tasks here: MirraSDK5 `YouTubePlayablesBuildProcessor` and Toolkit template import (`YT_TEMPLATE_NAME`); AgentSkillsWebGL `tools/unity/WebGLPortBuild.cs` (set `YOUTUBE_PLAYABLES` instead of switching the template), `tools/unity/WebGLPortSettings.cs` (recommended template), `tools/static-checks.mjs` URL allowlist, and skill texts that name MirraGamesTemplate or `unityApp.js`; checklist hints of A18 and G2.
 
 ### Scoped File Map
 
@@ -110,11 +111,12 @@
 
 ### C. Unity Test Rig (Depends on: B | Est: 2h)
 
-- [ ] C1. Create the Unity test project and the build script (Depends on: B5 | Est: 1h 30m)
+- [x] C1. Create the Unity test project and the build script (Depends on: B5 | Est: 1h 30m)
   - Context: Every later task is verified on real Unity output; one committed 2022.3 project is opened by newer editors only through per-version copies, so the committed project never upgrades.
   - Scope & Entry: `Scope: Tests/UnityProject/`, `Tests/Tools/`, `Entry: Tests/UnityProject/Assets/Editor/TemplateBuild.cs`, `Tests/Tools/build-matrix.mjs` (new)
   - Action: Create the project with `Unity.exe -batchmode -quit -createProject` on 2022.3.62f3; one scene with a moving colored object, a script that logs `Screen.width` and `Screen.height` on change, and a `.jslib` that calls `window.pageLoader.setContentProgress` and `hide()` when `LOADER_WAITS_FOR_GAME` is on; `TemplateBuild.Run` reads `-scenario` and `-output`, copies nothing itself, sets template variables and compression, and builds; `build-matrix.mjs` copies `UnityTemplate/` to `Assets/WebGLTemplates/DreamsTemplate/` of a per-version project copy under `Tests/Builds/<version>/Project`, runs the editor in batch mode and, for the `youtube` scenario, zips `.data` and `.wasm` the way `YouTubePlayablesBuildProcessor` does. Scenarios: `universal` (Brotli with Decompression Fallback, `DESKTOP_ASPECT_RATIO: 16/9`), `uncompressed`, `logo-off`, `wait`, `portrait` (`PORTRAIT_ONLY` with ratios), `youtube` (compression disabled, zipped files), `progressive` (6.6+ only, when the setting is exposed to scripts). Threads are not built: they need cross-origin isolation headers, and the `#if USE_THREADS` branch is checked statically.
   - Verify: `node Tests/Tools/build-matrix.mjs --version 2022.3.62f3 --scenario universal` exits 0 and the output `index.html` contains no `{{{` and no `#if`.
+  - Note: Passes (universal 26 s, editor launch 38 s with a warm cache). Deviation, version-neutral by design: only sources are committed (`Assets/Editor/TemplateBuild.cs`, `Assets/Scripts/TemplateProbe.cs`, `Assets/Plugins/TemplateProbe.jslib`, `Packages/manifest.json` with `com.unity.modules.physics` only); each version's copy is created with `-createProject` on first use and the test scene is generated by `TemplateBuild`, so no `ProjectSettings` or scene YAML is committed. One launch builds all scenarios of a version; `unregistered` (8th scenario, Invariant 26) builds in its own copy `ProjectUnregistered` that never registers a name, and the matrix asserts it received no variable. `Tests/Tools/zip.mjs` is shared by the harness and the matrix. `node Tests/Tools/smoke-build.mjs <build folder>` serves a build without compression headers and loads it: the 2022.3 universal build reached the game in 3.6 s in Chromium, WebKit and Firefox with render size equal to canvas size. Firefox logs Unity's own `Applying workaround to Firefox bug 1397977` through `Module.printErr` as `console.error` (A15); D1 handles it.
 
 - [ ] C2. Commit the rig and smoke the 2022.3 output (Depends on: C1 | Est: 30m)
   - Context: Confirms the preprocessor contract (Invariants 16, 17) before boot code exists.
@@ -127,7 +129,7 @@
 - [ ] D1. Build the boot sequence and variable mapping (Depends on: C2 | Est: 1h)
   - Context: Invariants 2, 11, 12, 16, 17: the template starts Unity on every version with the variables mapped once.
   - Scope & Entry: `Scope: UnityTemplate/`, `Entry: index.html` (inline config), `TemplateData/template.js` (boot)
-  - Action: Inline config from every variable and version branch; boot injects the loader script, calls `createUnityInstance(canvas, config, onProgress)` with `showBanner` to the console, `errorHandler` per Invariant 11, `matchWebGLToCanvasSize`, `devicePixelRatio`, `autoSyncPersistentDataPath`; sets `window.unityGameInstance`; drives the progress model; load failures call `fail()`.
+  - Action: Inline config from every variable and version branch; boot injects the loader script, calls `createUnityInstance(canvas, config, onProgress)` with `showBanner` to the console, `errorHandler` per Invariant 11, `matchWebGLToCanvasSize`, `devicePixelRatio`, `autoSyncPersistentDataPath`; sets `window.unityGameInstance`; drives the progress model; load failures call `fail()`. Pass a `printErr` that logs Unity's known harmless engine notices (starting with `Applying workaround to Firefox bug`) with `console.warn` and everything else with `console.error`, keeping the loader's `wasm streaming compile failed` banner.
   - Verify: `universal`, `uncompressed`, `logo-off` and `wait` builds on 2022.3.62f3 and 6000.6.7f1 served by `serve-build.mjs` reach a running scene in Chromium with 0 console errors; `wait` keeps the loader until the scene's `hide()` call.
 
 - [ ] D2. Port the guards (Depends on: D1 | Est: 30m)
@@ -173,8 +175,8 @@
 - [ ] F3. Run the publishing checklist tools (Depends on: F2 | Est: 45m)
   - Context: The template must pass every template-owned automated item: A1, A9, A11, A12, A13, A15, A16, A18, D18, E5, E8, F10, F22, G10, G22.
   - Scope & Entry: `Scope: Tests/Builds/`, `Entry: D:/github-mirragames-ai/AgentSkillsWebGL/Plugin/tools/static-checks.mjs`, `verify-build.mjs`
-  - Action: Run the static checks and the browser harness on the 6000.6.7f1 `universal` and `youtube` builds and on the 2022.3.62f3 `universal` build; fix template findings; list tool findings caused only by follow-ups of Invariant 25 as known.
-  - Verify: every listed item reports `pass`, or is listed in this plan with the Invariant 25 follow-up that clears it.
+  - Action: Run the static checks and the browser harness on the 6000.6.7f1 `universal` and `youtube` builds and on the 2022.3.62f3 `universal` build; fix template findings; list tool findings caused only by follow-ups of Invariant 27 as known.
+  - Verify: every listed item reports `pass`, or is listed in this plan with the Invariant 27 follow-up that clears it.
 
 - [ ] F4. Run the browser stress matrix and size budget (Depends on: F3 | Est: 1h 45m)
   - Context: The rock-solid claim: Invariants 8, 18 and 21 under real engines, pixel ratios and failure modes.
@@ -187,11 +189,11 @@
 - [ ] G1. Write README, variables reference and migration guide (Depends on: F4 | Est: 45m)
   - Context: Teams switch from MirraGamesTemplate and the YouTube template by changing only the template name and setting `YOUTUBE_PLAYABLES`.
   - Scope & Entry: `Scope: repository root`, `Entry: README.md`, `Documentation/VARIABLES.md` (new)
-  - Action: README with install (copy `UnityTemplate/` to `Assets/WebGLTemplates/DreamsTemplate/`), supported versions and browsers, portal modes, logo override note, loader API for games; variables reference with defaults; migration steps and the Invariant 25 follow-up list.
+  - Action: README with install (copy `UnityTemplate/` to `Assets/WebGLTemplates/DreamsTemplate/`), supported versions and browsers, portal modes, logo override note, loader API for games; variables reference with defaults; migration steps and the Invariant 27 follow-up list.
   - Verify: every variable used in `UnityTemplate/index.html` appears in `Documentation/VARIABLES.md` and the reverse (scripted grep diff is empty); the Markdown check passes.
 
 - [ ] G2. Write the changelog and open the pull request (Depends on: G1 | Est: 20m)
   - Context: Release notes and review entry point.
   - Scope & Entry: `Scope: repository root`, `Entry: CHANGELOG.md`, `Documentation/Changelogs/DreamsTemplateWebGL-1.0.0.md` (new)
-  - Action: Changelog index and release file with `What's new` and `Known issues` (including the logo override and the Invariant 25 follow-ups); push `feature/dreams-template` and open the pull request when the owner asks.
+  - Action: Changelog index and release file with `What's new` and `Known issues` (including the logo override and the Invariant 27 follow-ups); push `feature/dreams-template` and open the pull request when the owner asks.
   - Verify: the changelog file passes the Markdown check; the pull request shows the full diff with no ignored artifact committed.

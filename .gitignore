@@ -11,3 +11,7 @@ Tests/UnityProject/UserSettings/
 Tests/UnityProject/.vs/
 Tests/UnityProject/*.csproj
 Tests/UnityProject/*.sln
+Tests/UnityProject/ProjectSettings/
+Tests/UnityProject/Packages/packages-lock.json
+Tests/UnityProject/Assets/Scenes/
+Tests/UnityProject/**/*.meta
