@@ -1,7 +1,7 @@
 ### Dreams Template 1.0.0 Plan
 
-- Status: In progress (22/25 tasks complete | Next: G2)
-- Total Estimate: 21h 15m (Remaining: 1h 40m)
+- Status: In progress (23/25 tasks complete | Next: G3)
+- Total Estimate: 21h 15m (Remaining: 50m)
 - Goal: Replace MirraGamesTemplate and MirraYoutubePlayablesTemplate with one Dreams-branded Unity WebGL template in `UnityTemplate/` that builds unchanged on Unity 2022.3 LTS through 6.7+, boots on every portal of the publishing checklist, adapts to resize and rotation within the same frame, and shows a calm, text-free, progress-driven loading screen. Universal mode ships at most 72 KB of template files (24 KB gzip), makes no request outside the build except the portal SDK script, and leaves zero running animations once the game is shown.
 
 ### Stack
@@ -55,7 +55,7 @@
 - [x] A1. Scaffold repository hygiene (Independent | Est: 20m)
   - Context: The repository holds a stub `README.md`, an empty `.gitattributes` and a gitignored `Sources/`; LF and UTF-8 rules and ignore rules must exist before Unity and build output appear.
   - Scope & Entry: `Scope: repository root`, `Entry: .gitattributes`, `.gitignore`, `.editorconfig` (new)
-  - Action: `.gitattributes` with `* text=auto eol=lf` and binary rules for `png`, `ttf` and `ico`; `.editorconfig` with UTF-8, LF, final newline and 4-space indent for HTML, CSS and JS; `.gitignore` adds `Tests/Builds/`, `Tests/UnityProject/Library/`, `Temp/`, `Logs/`, `obj/`, `UserSettings/` and `node_modules/`, keeping `.claude/` and `Sources/` ignored.
+  - Action: `.gitattributes` with `* text=auto eol=lf` and binary rules for `png`, `ttf` and `ico`; `.editorconfig` with UTF-8, LF, final newline and 4-space indent for HTML, CSS and JS; `.gitignore` adds `Tests/Builds/`, `Tests/UnityProject/Library/`, `Temp/`, `Logs/`, `obj/`, `UserSettings/` and `node_modules/`, keeping local tool folders and `Sources/` ignored.
   - Verify: `git check-ignore Tests/Builds/a Tests/UnityProject/Library/a` prints both paths; `git ls-files --eol` shows `i/lf` for every tracked text file.
 
 - [x] A2. Extract brand geometry and icon symbols (Depends on: A1 | Est: 45m)
@@ -218,11 +218,12 @@
   - Verify: both files play; the GIF is at most 3 MB; frames show the comet, the bar and the game.
   - Note: Passes. The owner pointed to an installed full ffmpeg (`D:/ffmpeg-9.1-full_build/bin/ffmpeg.exe`, with `libx264`), so nothing was downloaded. `node Tests/Tools/record-preview.mjs --ffmpeg <path>` serves the 6000.6.7f1 `universal` build at 1.1 MB/s, holds the last 96 KB of the engine file for 4.2 s (the creep and the liveness beat show), captures Chrome screencast frames (JPEG 95) with timestamps and lets ffmpeg time them evenly: `preview.mp4` 0.56 MB (H.264 High, 1280x720, 30 fps, 11.3 s), `preview.gif` 2.23 MB (640x360, 15 fps, 192-color diff palette). A 16-frame contact sheet shows the comet flight, the filling bar, the glow beat during the stall and the finish into the scene.
 
-- [ ] G2. Write README, license, variables reference and migration guide (Depends on: G1 | Est: 50m)
+- [x] G2. Write README, license, variables reference and migration guide (Depends on: G1 | Est: 50m)
   - Context: Teams switch from MirraGamesTemplate and the YouTube template by changing only the template name and setting `YOUTUBE_PLAYABLES`.
   - Scope & Entry: `Scope: repository root`, `Entry: README.md`, `LICENSE.md` (new), `Documentation/VARIABLES.md` (new)
   - Action: README in the repository workflow layout (its `references/readme.md`) with the GIF in About: install (copy `UnityTemplate/` to `Assets/WebGLTemplates/DreamsTemplate/`), supported versions and browsers, portal modes, logo override note, loader API for games, batch builds (Invariant 26); `LICENSE.md` from the MIT template with the trademark and Material Symbols notes (Invariant 28); variables reference with defaults; migration steps and the Invariant 27 follow-up list.
   - Verify: every variable used in `UnityTemplate/index.html` appears in `Documentation/VARIABLES.md` and the reverse (scripted grep diff is empty); the Markdown and text checks pass.
+  - Note: Passes. `README.md` (About with the GIF, Features, Performance, Requirements, Limitations, How to install, How to use, License), `LICENSE.md` (MIT, 2026, Roman Likhadievski, with the trademark and Material Symbols notes), `Documentation/VARIABLES.md`, `Documentation/USAGE.md` (loader API, YouTube and CrazyGames modes, logo, migration, kept contracts, page rules) and `Documentation/TESTING.md`. The variable diff over every upper-case name in `#if` lines and `{{{ }}}` of `index.html` (29 names, the JavaScript `JSON` global aside) against the first table column of `VARIABLES.md` is empty both ways. Found while writing it: Unity's own scanner (`WebTemplateManagerBase.GetCustomKeys`, called by reflection on 2022.3.62f3 and 6000.6.7f1) returns all 14 custom variables from the `typeof`-guarded expressions, so the Player Settings fields appear; it also lists `PRIMARY_DATA_FILES` and `SECONDARY_DATA_FILES` (and `PROGRESSIVE_ASSET_LOADING` on 2022.3), as it does for Unity's own Default template; a 6000.6 progressive build after registering every scanned key with an empty value still got the real `primaryDataUrls` (Unity's value wins), so the extra fields are cosmetic and documented. The Invariant 27 follow-ups stay in this plan, not in the public docs, which name only the zip build step. Relative links in the docs resolve.
 
 - [ ] G3. Write the changelog, open and squash merge the pull request (Depends on: G2 | Est: 30m)
   - Context: Invariant 28; repository workflow changelog layout.
