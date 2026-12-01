@@ -147,23 +147,57 @@
     // The visible loader: bar position, the closing sequence and the failure state. It holds no progress logic.
     function createLoaderView() {
         var loader = document.getElementById("dreams-loader");
+        var bar = document.getElementById("dreams-bar");
         var fill = loader.querySelector(".dreams-bar-fill");
         var color = loader.querySelector(".dreams-bar-color");
+        var glow = loader.querySelector(".dreams-bar-glow");
         var retry = document.getElementById("dreams-retry");
-        var cutout = loader.querySelector(".dreams-logo-cutout");
+        var cutouts = Array.prototype.slice.call(loader.querySelectorAll(".dreams-logo-cutout"));
         var startedAt = performance.now();
-        // The star-shaped hole lands 1.75 s after the first style pass; the closing twinkle waits for it.
+        // The comet lands 1.75 s after the first style pass; the closing twinkle waits for it.
         var landingMs = settings.reducedMotion || !settings.showLogo ? 0 : 1750;
         var closing = null;
+        // Liveness: after this long without a progress report the bar glows and shines until progress moves again.
+        var idleAfterMs = 1000;
+        var calmingMs = 400;
+        var idleTimer = 0;
+        var calmTimer = 0;
 
-        // Resolves when the hole has landed: on the flight animation itself where the browser exposes it, else on time.
+        // Resolves when the comet has landed: on the flight animations themselves where the browser exposes them, else
+        // on time.
         function landed() {
-            var bound = delay(Math.max(0, landingMs - (performance.now() - startedAt)) + 500);
-            var animations = landingMs && cutout && cutout.getAnimations ? cutout.getAnimations() : [];
-            if (!animations.length) return delay(Math.max(0, landingMs - (performance.now() - startedAt)));
-            return Promise.race([bound, Promise.all(animations.map(function (animation) {
+            var remaining = Math.max(0, landingMs - (performance.now() - startedAt));
+            var animations = [];
+            if (landingMs && cutouts.length && cutouts[0].getAnimations) {
+                cutouts.forEach(function (cutout) { animations = animations.concat(cutout.getAnimations()); });
+            }
+            if (!animations.length) return delay(remaining);
+            return Promise.race([delay(remaining + 500), Promise.all(animations.map(function (animation) {
                 return animation.finished.catch(noop);
             }))]);
+        }
+
+        function stopLiveness() {
+            clearTimeout(idleTimer);
+            clearTimeout(calmTimer);
+            if (bar) bar.classList.remove("dreams-bar-live", "dreams-bar-calming");
+        }
+
+        // A real progress report: a live bar fades its glow and shine out, and the idle countdown starts over.
+        function noteProgress() {
+            if (!bar) return;
+            clearTimeout(idleTimer);
+            if (bar.classList.contains("dreams-bar-live")) {
+                bar.classList.remove("dreams-bar-live");
+                bar.classList.add("dreams-bar-calming");
+                clearTimeout(calmTimer);
+                calmTimer = setTimeout(function () { bar.classList.remove("dreams-bar-calming"); }, calmingMs);
+            }
+            idleTimer = setTimeout(function () {
+                clearTimeout(calmTimer);
+                bar.classList.remove("dreams-bar-calming");
+                bar.classList.add("dreams-bar-live");
+            }, idleAfterMs);
         }
 
         // Bar position as drawn right now, read from the running transition, from 0 to 1.
@@ -177,7 +211,9 @@
 
         return {
             visible: visible,
+            noteProgress: noteProgress,
             // Moves the bar to a value from 0 to 1. A long duration makes a slow creep; a new value retargets smoothly.
+            // The glow scales to the filled length, so it always hugs the filled part.
             setProgress: function (value, durationMs) {
                 var clamped = Math.max(0, Math.min(1, value));
                 var duration = (durationMs > 0 ? durationMs : 600) + "ms";
@@ -185,11 +221,16 @@
                 color.style.transitionDuration = duration;
                 fill.style.transform = "translateX(" + ((clamped - 1) * 100).toFixed(3) + "%)";
                 color.style.transform = "translateX(" + ((1 - clamped) * 100).toFixed(3) + "%)";
+                if (glow) {
+                    glow.style.transitionDuration = duration;
+                    glow.style.transform = "scaleX(" + clamped.toFixed(4) + ")";
+                }
                 loader.setAttribute("aria-valuenow", String(Math.round(clamped * 100)));
             },
             // Twinkle, reveal the game, fade the loader out, then remove it. Resolves once the loader is gone.
             close: function () {
                 if (closing) return closing;
+                stopLiveness();
                 closing = landed().then(function () {
                     root.classList.add("dreams-finishing");
                     return delay(settings.reducedMotion ? 200 : 450);
@@ -205,6 +246,7 @@
             },
             // Nothing playable is behind a failed load: the bar gives way to a reload button.
             fail: function () {
+                stopLiveness();
                 root.classList.add("dreams-failed");
                 retry.hidden = false;
                 retry.addEventListener("click", function () { location.reload(); });
@@ -212,7 +254,7 @@
         };
     }
 
-    var view = safely("loader view", createLoaderView) || { visible: function () { return 0; }, setProgress: noop, close: function () { return Promise.resolve(); }, fail: noop };
+    var view = safely("loader view", createLoaderView) || { visible: function () { return 0; }, noteProgress: noop, setProgress: noop, close: function () { return Promise.resolve(); }, fail: noop };
 
     // One loader from the first paint until the game is playable. Stages: download (Unity progress 0 to 0.9, or the
     // YouTube zip download), engine (0.9 to 1) and, when the loader waits for the game, content (reported by the game).
@@ -280,6 +322,7 @@
             if (value > view.visible() + 0.001) {
                 applied = value;
                 view.setProgress(value, 600);
+                view.noteProgress();
             }
             scheduleCreep();
         }
@@ -355,6 +398,8 @@
     if (pageLoader) {
         window.pageLoader = pageLoader;
         pageLoader.setStage("download", 0);
+        // The idle countdown starts with the page, so a download that never reports still gets a live bar.
+        view.noteProgress();
     }
 
     function loadScript(url) {

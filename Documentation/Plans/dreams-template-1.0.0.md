@@ -1,7 +1,7 @@
 ### Dreams Template 1.0.0 Plan
 
-- Status: In progress (10/25 tasks complete | Next: B6, B7, then D1)
-- Total Estimate: 21h 15m (Remaining: 12h 10m)
+- Status: In progress (11/25 tasks complete | Next: B7, then D1)
+- Total Estimate: 21h 15m (Remaining: 11h 25m)
 - Goal: Replace MirraGamesTemplate and MirraYoutubePlayablesTemplate with one Dreams-branded Unity WebGL template in `UnityTemplate/` that builds unchanged on Unity 2022.3 LTS through 6.7+, boots on every portal of the publishing checklist, adapts to resize and rotation within the same frame, and shows a calm, text-free, progress-driven loading screen. Universal mode ships at most 40 KB of uncompressed template files, makes no request outside the build except the portal SDK script, and leaves zero running animations once the game is shown.
 
 ### Stack
@@ -110,11 +110,12 @@
   - Note: Review round 1 (2026-12-01): owner approved the look and asked that the star silhouette itself travel instead of a separate white star. Done per Invariant 7: `node Tests/Harness/checks.mjs cutout` pauses the flight at 100 ms and 1750 ms in all 3 engines (slot brightness 171 to 43, landed logo differs from the plain D in 5 to 25 of 15500 pixels); `close()` now waits on the cut-out animation's `finished` promise (bounded by 2.25 s, 0 with no logo or reduced motion). Fixed alongside: `checks.mjs` dropped the first check name when `--shots` was absent and exits 2 when no check is named.
   - Note: Review round 2 (2026-12-01): owner approved ("looks great") and asked that the trail move in with the star. Done per Invariant 7 as a comet cut-out; the `cutout` check now also samples the swoosh area (filled 171, empty 29) and compares the landed logo with the brand D path (0, 6 and 21 differing pixels in Chromium, WebKit and Firefox). No other tuning requested; the B1 to B4 constants stand.
 
-- [ ] B6. Add bar liveness during stalls (Depends on: B5 | Est: 45m)
+- [x] B6. Add bar liveness during stalls (Depends on: B5 | Est: 45m)
   - Context: Owner request 2026-12-01 (Invariant 8): a long stall must look alive, not frozen, beyond the slow creep.
   - Scope & Entry: `Scope: UnityTemplate/TemplateData/`, `Entry: template.css` (glow and sweep), `template.js` (idle class in `createLoaderView` and the page loader)
   - Action: A glow layer behind the bar and a narrow light gradient inside the fill, both animated by one `@keyframes` beat of ~2.6 s while `#dreams-bar` carries `dreams-bar-idle`; the page loader adds the class when no applied value changed for 1 s and removes it on the next applied value, on failure and on close; reduced motion keeps only a slow glow fade.
   - Verify: harness `stall=8000`: the idle class appears within 1.5 s after downloads end and disappears within 100 ms of the next applied value; glow and sweep animations exist only while idle and target only the bar's elements; the `progress` check still passes in all 3 engines.
+  - Note: `node Tests/Harness/checks.mjs liveness` passes in all 3 engines, and `progress`, `logo`, `shell`, `cutout` and `background` still pass. Bar markup: `#dreams-bar` holds `.dreams-bar-halo > .dreams-bar-glow` (a `blur(7px)` copy of the gradient behind the track, `scaleX` to the filled length from the left, so only blur reaches past the bar; a `box-shadow` glow left a hole and hard clip edges) and `.dreams-bar-track > .dreams-bar-fill > .dreams-bar-color > .dreams-bar-shine > .dreams-bar-sweep` (35% wide white gradient, so light shows only over the filled part). Beat 2.6 s: glow opacity 0, 1 at 35%, 0 at 70%; sweep from -100% to 290% by 60%. `view.noteProgress()` runs on every applied report and once at boot (a download that never reports still turns live), never on the creep; calming lasts 0.4 s. Found and fixed alongside (separate commit): the creep never moved, because Unity's last download report 0.8999999999999999 left the stage at 0.9999999999999999, so the ceiling equaled the bar; stage values above 0.999 now count as 1, and the `progress` check measures the creep from download completion instead of crediting the download's own tail.
 
 - [ ] B7. Spin the star and trim the icon set (Depends on: B6 | Est: 30m)
   - Context: Owner requests 2026-12-01 (Invariants 6 and 7): the star spins one full turn as it flies, the trail does not; the `language` globe leaves the background.

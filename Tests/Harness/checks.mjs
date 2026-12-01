@@ -1,6 +1,6 @@
 // Harness checks of the loading experience, in Chromium, WebKit and Firefox.
 // Usage: node Tests/Harness/checks.mjs <check ...> [--shots <folder>]
-// Checks: shell (B1), background (B2), logo (B3), cutout (traveling star hole), progress (B4).
+// Checks: shell (B1), background (B2), logo (B3), cutout (comet intro), progress (B4), liveness (B6).
 import path from "node:path";
 import fs from "node:fs";
 import { startServer } from "./serve.mjs";
@@ -11,7 +11,7 @@ const shotsIndex = argv.indexOf("--shots");
 const shots = shotsIndex >= 0 ? argv[shotsIndex + 1] : null;
 const selected = argv.filter((value, index) => !value.startsWith("--") && !(shotsIndex >= 0 && index === shotsIndex + 1));
 if (!selected.length) {
-    console.log("No check named. Checks: shell, background, logo, cutout, progress.");
+    console.log("No check named. Checks: shell, background, logo, cutout, progress, liveness.");
     process.exit(2);
 }
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -266,6 +266,56 @@ const checks = {
         after.brightness.forEach((value, index) => { if (value > 70) fail(`${name}: ${names[index]} not empty after the flight (brightness ${value.toFixed(0)})`); });
         if (after.differing > after.total * 0.005) fail(`${name}: landed logo differs from the brand D in ${after.differing} of ${after.total} pixels`);
         console.log(`  cutout ${name}: slot ${before.brightness[0].toFixed(0)} -> ${after.brightness[0].toFixed(0)}, swoosh ${before.brightness[1].toFixed(0)} -> ${after.brightness[1].toFixed(0)}, ${after.differing} of ${after.total} pixels differ from the plain D`);
+        for (const problem of problems) fail(`${name}: ${problem}`);
+        await context.close();
+    },
+
+    // B6: during a stall the bar turns live within 1.5 s of the last progress report and calms within 100 ms of the
+    // next one; the glow and the sweep animate only while the bar is live or calming.
+    async liveness({ browser, name, base, fail }) {
+        const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+        await context.addInitScript(() => {
+            window.__barLog = [];
+            window.__strays = 0;
+            document.addEventListener("DOMContentLoaded", () => {
+                const bar = document.getElementById("dreams-bar");
+                const fill = document.querySelector(".dreams-bar-fill");
+                new MutationObserver(() => {
+                    window.__barLog.push({ time: performance.now(), kind: "class", live: bar.classList.contains("dreams-bar-live"), calming: bar.classList.contains("dreams-bar-calming") });
+                }).observe(bar, { attributes: true, attributeFilter: ["class"] });
+                new MutationObserver(() => {
+                    window.__barLog.push({ time: performance.now(), kind: fill.style.transitionDuration === "600ms" ? "report" : "move" });
+                }).observe(fill, { attributes: true, attributeFilter: ["style"] });
+                const timer = setInterval(() => {
+                    if (!document.getElementById("dreams-loader")) return clearInterval(timer);
+                    // Only the pulse animations count: the glow also has a transition that makes it follow the fill.
+                    const animated = document.getAnimations().filter((animation) => animation.animationName && animation.effect && animation.effect.target && /dreams-bar-(glow|sweep)/.test(animation.effect.target.className)).length;
+                    const active = bar.classList.contains("dreams-bar-live") || bar.classList.contains("dreams-bar-calming");
+                    if (animated && !active) window.__strays++;
+                }, 100);
+            });
+        });
+        const page = await context.newPage();
+        const problems = [];
+        page.on("console", (message) => { if (message.type() === "error") problems.push(`console: ${message.text()}`); });
+        page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
+        await page.goto(base + "?stall=8000", { waitUntil: "load" });
+        await page.waitForTimeout(3500);
+        await shot(page, `liveness-${name}`);
+        await page.waitForFunction(() => window.pageLoader && window.pageLoader.state() === "hidden", null, { timeout: 30000 });
+        const { log, strays } = await page.evaluate(() => ({ log: window.__barLog, strays: window.__strays }));
+        const liveOn = log.find((entry) => entry.kind === "class" && entry.live);
+        if (!liveOn) {
+            fail(`${name}: the bar never turned live during an 8 s stall`);
+        } else {
+            const lastReport = log.filter((entry) => entry.kind === "report" && entry.time <= liveOn.time).pop();
+            const idle = lastReport ? liveOn.time - lastReport.time : null;
+            if (idle === null || idle < 900 || idle > 1500) fail(`${name}: live ${idle && idle.toFixed(0)} ms after the last report, expected 900 to 1500`);
+            const nextReport = log.find((entry) => entry.kind === "report" && entry.time > liveOn.time);
+            const calm = nextReport && log.find((entry) => entry.kind === "class" && !entry.live && entry.time >= liveOn.time);
+            if (!nextReport || !calm || calm.time - nextReport.time > 100) fail(`${name}: the bar did not calm within 100 ms of the next report`);
+        }
+        if (strays) fail(`${name}: glow or sweep animated ${strays} times while the bar was not live`);
         for (const problem of problems) fail(`${name}: ${problem}`);
         await context.close();
     },
