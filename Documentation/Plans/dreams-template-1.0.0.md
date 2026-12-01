@@ -1,7 +1,7 @@
 ### Dreams Template 1.0.0 Plan
 
-- Status: In progress (4/21 tasks complete | Next: B2)
-- Total Estimate: 18h 55m (Remaining: 16h 5m)
+- Status: In progress (5/21 tasks complete | Next: B3)
+- Total Estimate: 18h 55m (Remaining: 15h 5m)
 - Goal: Replace MirraGamesTemplate and MirraYoutubePlayablesTemplate with one Dreams-branded Unity WebGL template in `UnityTemplate/` that builds unchanged on Unity 2022.3 LTS through 6.7+, boots on every portal of the publishing checklist, adapts to resize and rotation within the same frame, and shows a calm, text-free, progress-driven loading screen. Universal mode ships at most 40 KB of uncompressed template files, makes no request outside the build except the portal SDK script, and leaves zero running animations once the game is shown.
 
 ### Stack
@@ -79,11 +79,12 @@
   - Verify: harness default scenario in Chromium, WebKit and Firefox at 1280x720 and 375x812: `document.body.innerText.trim() === ""`, `document.scrollingElement.scrollHeight === innerHeight`, no console error.
   - Note: `node Tests/Harness/checks.mjs shell` passes in all 3 engines. `SHOW_LOGO` false is applied in markup through `#if` on the `<html>` line (class `dreams-no-logo`), so no frame ever shows the logo; `template.js` repeats it for the harness. Portal conditions use only `==`, `||`, `&&` and `!` with no nested `#if`, for the Unity evaluator. HTML carries no `style` attributes (YouTube CSP). `window.dreamsTemplate` exposes parsed `settings` for tests.
 
-- [ ] B2. Build the background icon grid with depth approach (Depends on: B1 | Est: 1h)
+- [x] B2. Build the background icon grid with depth approach (Depends on: B1 | Est: 1h)
   - Context: The owner's design: random icons in a grid moving toward the viewer as loading progresses (Invariants 6, 8).
   - Scope & Entry: `Scope: UnityTemplate/TemplateData/`, `Entry: template.js` (background module), `template.css`
   - Action: `mulberry32` PRNG with a fixed seed; one pattern tile of N x N cells; SVG `<pattern>` with `patternTransform="rotate(45)"` per layer; brand radial glows in CSS; `setProgress(value)` sets each layer's scale through a CSS transition; reduced-motion branch changes opacity only; `dispose()` removes the near layer and `will-change`.
   - Verify: Playwright resizes 1280x720, 360x640, 2560x1080 and 640x360 and swaps width and height: pattern pixels appear in all 4 corner regions of every screenshot, each layer's bounding box equals the viewport, and `document.getAnimations().length <= 2` during load.
+  - Note: `node Tests/Harness/checks.mjs background` passes in all 3 engines: one page walks 1280x720, 360x640, 2560x1080, 640x360, 720x1280 and 360x640; every 100 px corner differs from a layers-hidden screenshot; both layers cover the viewport; the animation bound is counted per layer (at most one transform and one opacity transition each, 4 in total, none on other elements). Layer constants: far 12x12 cells of 52 px, icon 18 px, 25% empty, opacity 0.055 to 0.075, scale 1 to 1.08; near 8x8 cells of 92 px, icon 30 px, 60% empty, opacity 0.06 to 0.1, scale 1 to 1.2; jitter 16% of a cell, rotation up to 18 degrees on top of the 45 degree grid, seed `0x0D12EA35`.
 
 - [ ] B3. Build logo, star intro, bar and finish (Depends on: B2 | Est: 1h 30m)
   - Context: Invariants 3, 7, 8: the star flies in once, the bar fills under the logo, a twinkle and fade end the load; with the logo off the bar is centered.

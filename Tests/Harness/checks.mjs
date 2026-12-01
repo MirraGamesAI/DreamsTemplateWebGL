@@ -29,6 +29,36 @@ async function shot(page, name) {
     if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) });
 }
 
+// Counts pixels that differ between two screenshots inside each corner square, decoding both PNGs in the page.
+async function cornerDifferences(page, first, second, size) {
+    return page.evaluate(async ({ first, second, size }) => {
+        async function pixels(base64) {
+            const image = new Image();
+            image.src = "data:image/png;base64," + base64;
+            await image.decode();
+            const canvas = document.createElement("canvas");
+            canvas.width = image.width;
+            canvas.height = image.height;
+            const context = canvas.getContext("2d");
+            context.drawImage(image, 0, 0);
+            return context.getImageData(0, 0, image.width, image.height);
+        }
+        const a = await pixels(first);
+        const b = await pixels(second);
+        const corners = [[0, 0], [a.width - size, 0], [0, a.height - size], [a.width - size, a.height - size]];
+        return corners.map(([left, top]) => {
+            let count = 0;
+            for (let y = top; y < top + size; y++) {
+                for (let x = left; x < left + size; x++) {
+                    const index = (y * a.width + x) * 4;
+                    if (Math.abs(a.data[index] - b.data[index]) + Math.abs(a.data[index + 1] - b.data[index + 1]) + Math.abs(a.data[index + 2] - b.data[index + 2]) >= 6) count++;
+                }
+            }
+            return count;
+        });
+    }, { first: first.toString("base64"), second: second.toString("base64"), size });
+}
+
 const checks = {
     // B1: no visible text, no page scroll, no console error, at desktop and phone sizes.
     async shell({ browser, name, base, fail }) {
@@ -49,6 +79,47 @@ const checks = {
             await shot(page, `shell-${name}-${viewport.width}x${viewport.height}`);
             await context.close();
         }
+    },
+
+    // B2: the icon pattern reaches all four corners at every size and after swaps, the layers cover the viewport, and
+    // the background runs at most one transform and one opacity transition per layer.
+    async background({ browser, name, base, fail }) {
+        const sizes = [[1280, 720], [360, 640], [2560, 1080], [640, 360], [720, 1280], [360, 640]];
+        const { context, page, problems } = await open(browser, base + "?hideAfter=-1&stall=600000", { width: sizes[0][0], height: sizes[0][1] });
+        await page.waitForTimeout(1000);
+        let step = 0;
+        for (const [width, height] of sizes) {
+            const label = `${name} ${width}x${height}`;
+            await page.setViewportSize({ width, height });
+            await page.evaluate((progress) => window.dreamsTemplate.background.setProgress(progress), [0, 0.5, 1][step++ % 3]);
+            await page.waitForTimeout(250);
+            const state = await page.evaluate(() => {
+                const layers = Array.from(document.querySelectorAll(".dreams-layer"));
+                const animations = document.getAnimations().filter((animation) => animation.effect && animation.effect.target && animation.effect.target.closest && animation.effect.target.closest("#dreams-background"));
+                return {
+                    layers: layers.length,
+                    covers: layers.every((layer) => {
+                        const rect = layer.getBoundingClientRect();
+                        return rect.left <= 0.5 && rect.top <= 0.5 && rect.right >= innerWidth - 0.5 && rect.bottom >= innerHeight - 0.5;
+                    }),
+                    animations: animations.length,
+                    strayAnimations: animations.filter((animation) => !animation.effect.target.classList.contains("dreams-layer")).length,
+                };
+            });
+            if (state.layers !== 2) fail(`${label}: ${state.layers} layers`);
+            if (!state.covers) fail(`${label}: a layer does not cover the viewport`);
+            if (state.animations > 4 || state.strayAnimations > 0) fail(`${label}: ${state.animations} background animations, ${state.strayAnimations} not on a layer`);
+            await page.waitForTimeout(1300);
+            const visible = await page.screenshot();
+            await page.addStyleTag({ content: ".dreams-layer { visibility: hidden !important; }" });
+            const hidden = await page.screenshot();
+            await page.evaluate(() => document.head.lastElementChild.remove());
+            const corners = await cornerDifferences(page, visible, hidden, 100);
+            if (corners.some((count) => count < 20)) fail(`${label}: pattern missing in a corner ${JSON.stringify(corners)}`);
+            if (step === 1 || step === 3) await shot(page, `background-${name}-${width}x${height}`);
+        }
+        for (const problem of problems) fail(`${name}: ${problem}`);
+        await context.close();
     },
 };
 

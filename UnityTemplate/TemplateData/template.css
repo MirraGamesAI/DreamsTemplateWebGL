@@ -77,6 +77,19 @@ svg, canvas, img {
         var(--dreams-obsidian);
 }
 
+/* Icon layers: viewport-sized, scaled from the center. Opacity starts at 0 and is set by template.js. */
+.dreams-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    transform-origin: 50% 50%;
+    transition: transform 1.2s cubic-bezier(0.22, 0.61, 0.36, 1), opacity 0.9s ease;
+    will-change: transform, opacity;
+}
+
 /* Game area, inset by the safe area. The canvas stays invisible but laid out until the loader leaves. */
 #unity-container {
     position: fixed;
