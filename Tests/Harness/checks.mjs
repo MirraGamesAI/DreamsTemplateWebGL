@@ -1,6 +1,6 @@
 // Harness checks of the loading experience, in Chromium, WebKit and Firefox.
 // Usage: node Tests/Harness/checks.mjs <check ...> [--shots <folder>]
-// Checks: shell (B1), background (B2), logo (B3), cutout (comet intro), progress (B4), liveness (B6), boot (D1).
+// Checks: shell (B1), background (B2), logo (B3), cutout (comet intro), progress (B4), liveness (B6), boot (D1), guards (D2).
 import path from "node:path";
 import fs from "node:fs";
 import { startServer } from "./serve.mjs";
@@ -11,7 +11,7 @@ const shotsIndex = argv.indexOf("--shots");
 const shots = shotsIndex >= 0 ? argv[shotsIndex + 1] : null;
 const selected = argv.filter((value, index) => !value.startsWith("--") && !(shotsIndex >= 0 && index === shotsIndex + 1));
 if (!selected.length) {
-    console.log("No check named. Checks: shell, background, logo, cutout, progress, liveness, boot.");
+    console.log("No check named. Checks: shell, background, logo, cutout, progress, liveness, boot, guards.");
     process.exit(2);
 }
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -513,6 +513,149 @@ const checks = {
             if (!calls.includes("logError")) fail(`${label}: logError not called (${calls.join(", ")})`);
             await context.close();
         }
+    },
+
+    // D2: real input during load and in the game cancels the browser defaults that scroll, zoom, select, drag or open a
+    // context menu; the game still receives every event; text fields and Escape keep their defaults; a refused pointer
+    // lock is no unhandled rejection.
+    async guards({ browser, name, base, fail }) {
+        const { context, page, problems } = await open(browser, `${base}?stall=2500`, { width: 960, height: 540 });
+        await page.evaluate(() => {
+            window.__guard = [];
+            for (const type of ["contextmenu", "dragstart", "selectstart", "wheel", "keydown", "keypress", "gesturestart", "gesturechange"]) {
+                document.addEventListener(type, (event) => window.__guard.push({ type, key: event.key || "", prevented: event.defaultPrevented, field: event.target.tagName === "INPUT" }), true);
+                // Added after the template's listeners, so this one sees their result.
+                window.addEventListener(type, (event) => { const entry = window.__guard.filter((item) => item.type === type).pop(); if (entry) entry.prevented = event.defaultPrevented; });
+            }
+            window.__rejections = [];
+            window.addEventListener("unhandledrejection", (event) => window.__rejections.push(String(event.reason)));
+        });
+        const center = { x: 480, y: 270 };
+        const logo = await page.evaluate(() => { const rect = document.getElementById("dreams-logo").getBoundingClientRect(); return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }; });
+
+        // While the loader shows: right click and a drag across the logo, select all.
+        await page.mouse.click(logo.x, logo.y, { button: "right" });
+        await page.mouse.move(logo.x - 80, logo.y - 40);
+        await page.mouse.down();
+        await page.mouse.move(logo.x + 80, logo.y + 60, { steps: 6 });
+        await page.mouse.up();
+        await page.keyboard.press("ControlOrMeta+A");
+        const loading = await page.evaluate(() => ({ state: window.pageLoader.state(), selection: String(window.getSelection()) }));
+        if (loading.state !== "loading") fail(`${name}: input during load ran in state ${loading.state}`);
+        if (loading.selection) fail(`${name}: selection during load "${loading.selection}"`);
+
+        // In the game.
+        await page.waitForFunction(() => window.pageLoader.state() === "hidden", null, { timeout: 20000 });
+        await page.mouse.click(center.x, center.y, { button: "right" });
+        await page.mouse.wheel(0, 600);
+        await page.mouse.wheel(0, -300);
+        for (const key of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", "Space", "Escape"]) await page.keyboard.press(key);
+        await page.keyboard.press("ControlOrMeta+A");
+        const synthetic = await page.evaluate(() => {
+            const canvas = document.getElementById("unity-canvas");
+            const fire = (target, type) => !target.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
+            const result = { dragstart: fire(canvas, "dragstart"), selectstart: fire(canvas, "selectstart"), gesturestart: fire(canvas, "gesturestart"), gesturechange: fire(canvas, "gesturechange") };
+            let lock;
+            try { lock = canvas.requestPointerLock(); } catch (error) { result.lockThrew = String(error); }
+            result.lockIsPromise = !!(lock && typeof lock.then === "function");
+            return result;
+        });
+        // A text field keeps its keys and selection.
+        await page.evaluate(() => {
+            const input = document.createElement("input");
+            input.id = "guard-input";
+            input.value = "abc def";
+            input.style.cssText = "position:fixed;left:10px;top:10px;z-index:10;user-select:text;-webkit-user-select:text";
+            document.body.appendChild(input);
+            input.focus();
+        });
+        for (const key of ["ArrowLeft", "Home", "Space"]) await page.keyboard.press(key);
+        const field = await page.evaluate(() => {
+            const input = document.getElementById("guard-input");
+            const selectstart = !input.dispatchEvent(new Event("selectstart", { bubbles: true, cancelable: true }));
+            const value = input.value;
+            input.remove();
+            return { selectstart, value };
+        });
+        await page.waitForTimeout(300);
+        const result = await page.evaluate(() => {
+            const body = getComputedStyle(document.body);
+            return {
+                events: window.__guard,
+                rejections: window.__rejections,
+                scroll: [window.scrollX, window.scrollY, document.scrollingElement ? document.scrollingElement.scrollTop : 0],
+                selection: String(window.getSelection()),
+                userSelect: body.userSelect || body.webkitUserSelect,
+                touchAction: body.touchAction,
+                callout: body.webkitTouchCallout,
+                calloutSupported: !!(window.CSS && CSS.supports("-webkit-touch-callout", "none")),
+            };
+        });
+
+        const game = (type, key) => result.events.filter((event) => event.type === type && !event.field && (key === undefined || event.key === key));
+        const expectPrevented = (type, key) => {
+            const events = game(type, key);
+            if (!events.length) fail(`${name}: no ${type} ${key || ""} reached the page`);
+            else if (events.some((event) => !event.prevented)) fail(`${name}: ${type} ${key || ""} not cancelled`);
+        };
+        expectPrevented("contextmenu");
+        expectPrevented("wheel");
+        for (const key of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"]) expectPrevented("keydown", key);
+        expectPrevented("keypress", " ");
+        if (game("keydown", " ").some((event) => event.prevented)) fail(`${name}: Space keydown cancelled, so typed spaces would be lost`);
+        if (!game("keydown", "Escape").length || game("keydown", "Escape").some((event) => event.prevented)) fail(`${name}: Escape keydown cancelled or missing`);
+        for (const [type, cancelled] of Object.entries({ dragstart: synthetic.dragstart, selectstart: synthetic.selectstart, gesturestart: synthetic.gesturestart, gesturechange: synthetic.gesturechange })) {
+            if (!cancelled) fail(`${name}: ${type} not cancelled`);
+        }
+        const fieldKeys = result.events.filter((event) => event.field && (event.type === "keydown" || event.type === "keypress"));
+        if (!fieldKeys.length || fieldKeys.some((event) => event.prevented)) fail(`${name}: text field keys cancelled ${JSON.stringify(fieldKeys)}`);
+        if (field.selectstart || field.value !== " abc def") fail(`${name}: text field lost its defaults ${JSON.stringify(field)}`);
+        if (synthetic.lockThrew) fail(`${name}: requestPointerLock threw ${synthetic.lockThrew}`);
+        if (result.rejections.length) fail(`${name}: unhandled rejections ${result.rejections.join("; ")}`);
+        if (result.scroll.some((value) => value !== 0)) fail(`${name}: page scrolled ${result.scroll}`);
+        if (result.selection) fail(`${name}: selection "${result.selection}"`);
+        if (result.userSelect !== "none" || result.touchAction !== "none") fail(`${name}: body styles ${result.userSelect} ${result.touchAction}`);
+        // iOS shows the long-press callout; only engines that implement the property can report it.
+        if (result.calloutSupported ? result.callout !== "none" : !/-webkit-touch-callout:\s*none/.test(fs.readFileSync(new URL("../../UnityTemplate/TemplateData/template.css", import.meta.url), "utf8"))) fail(`${name}: touch callout ${result.callout}`);
+        if (problems.length) fail(`${name}: ${problems.join("; ")}`);
+        await context.close();
+
+        // Automation grants every pointer lock, so a refusing browser is stubbed before the page loads: a rejected
+        // promise (Chrome) and a thrown error must both end as a warning, never as an unhandled rejection or page error.
+        const refused = await browser.newContext({ viewport: { width: 640, height: 360 } });
+        await refused.addInitScript(() => {
+            let calls = 0;
+            HTMLCanvasElement.prototype.requestPointerLock = function () {
+                calls += 1;
+                if (calls === 1) return Promise.reject(new DOMException("Pointer lock refused by the stub", "NotAllowedError"));
+                throw new DOMException("Pointer lock refused by the stub", "WrongDocumentError");
+            };
+            window.__rejections = [];
+            window.addEventListener("unhandledrejection", (event) => window.__rejections.push(String(event.reason)));
+        });
+        const lockPage = await refused.newPage();
+        const lockProblems = [];
+        lockPage.on("pageerror", (error) => lockProblems.push(error.message));
+        const lockWarnings = [];
+        lockPage.on("console", (message) => { if (message.type() === "warning" && message.text().includes("Pointer lock refused")) lockWarnings.push(message.text()); });
+        await lockPage.goto(`${base}?stall=200`, { waitUntil: "load" });
+        await lockPage.waitForFunction(() => window.pageLoader.state() === "hidden", null, { timeout: 20000 });
+        const lock = await lockPage.evaluate(async () => {
+            const canvas = document.getElementById("unity-canvas");
+            const outcomes = [];
+            for (let index = 0; index < 2; index++) {
+                try {
+                    const result = canvas.requestPointerLock();
+                    outcomes.push(result && result.then ? await result.then(() => "settled", (error) => "rejected " + error) : "returned");
+                } catch (error) {
+                    outcomes.push("threw " + error);
+                }
+            }
+            await new Promise((resolve) => setTimeout(resolve, 200));
+            return { outcomes, rejections: window.__rejections };
+        });
+        if (lock.outcomes.join() !== "settled,returned" || lock.rejections.length || lockProblems.length || lockWarnings.length !== 2) fail(`${name}: refused pointer lock ${JSON.stringify({ ...lock, lockProblems, lockWarnings: lockWarnings.length })}`);
+        await refused.close();
     },
 };
 

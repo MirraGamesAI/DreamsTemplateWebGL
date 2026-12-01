@@ -63,6 +63,62 @@
 
     function noop() { }
 
+    function isTextField(target) {
+        return !!target && (target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT");
+    }
+
+    // Only a cancelable event is cancelled: Chrome warns about every other one, such as wheel events mid-scroll.
+    function prevent(event) {
+        if (event.cancelable) event.preventDefault();
+    }
+
+    // Nothing around the game scrolls, zooms, selects, drags or opens a context menu, neither this page nor the portal
+    // page around its frame. Text fields keep their keys and selection. Escape is never touched: browsers and portals use
+    // it to leave fullscreen and pointer lock. The game still receives every event; only the browser default is cancelled.
+    function installGuards() {
+        var scrollKeys = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"];
+        window.addEventListener("contextmenu", prevent, true);
+        window.addEventListener("dragstart", prevent, true);
+        window.addEventListener("selectstart", function (event) {
+            if (!isTextField(event.target)) prevent(event);
+        }, true);
+        window.addEventListener("wheel", prevent, { passive: false });
+        window.addEventListener("keydown", function (event) {
+            if (scrollKeys.indexOf(event.key) !== -1 && !isTextField(event.target)) prevent(event);
+        });
+        // Space is cancelled on keypress, not keydown: a cancelled keydown also drops the keypress where Unity reads typed
+        // characters, so a game text field could no longer take a space.
+        window.addEventListener("keypress", function (event) {
+            if ((event.key === " " || event.key === "Spacebar") && !isTextField(event.target)) prevent(event);
+        });
+        // Safari zooms on pinch despite user-scalable=no and touch-action: none.
+        document.addEventListener("gesturestart", prevent);
+        document.addEventListener("gesturechange", prevent);
+    }
+
+    // A browser refuses a cursor lock right after Escape, without a user gesture or in a frame without the permission.
+    // The refusal is a rejected promise that Unity does not catch, and its loader reports that as a fatal error.
+    function guardPointerLock() {
+        var prototype = window.HTMLCanvasElement && window.HTMLCanvasElement.prototype;
+        if (!prototype || typeof prototype.requestPointerLock !== "function") return;
+        var requestPointerLock = prototype.requestPointerLock;
+        prototype.requestPointerLock = function () {
+            try {
+                var result = requestPointerLock.apply(this, arguments);
+                if (result && typeof result.catch === "function") {
+                    return result.catch(function (error) { console.warn("[Dreams template] Pointer lock refused:", error); });
+                }
+                return result;
+            } catch (error) {
+                console.warn("[Dreams template] Pointer lock refused:", error);
+                return undefined;
+            }
+        };
+    }
+
+    safely("guards", installGuards);
+    safely("pointer lock guard", guardPointerLock);
+
     // Small seeded generator: the background looks random and is identical on every load.
     function seededRandom(seed) {
         return function () {
