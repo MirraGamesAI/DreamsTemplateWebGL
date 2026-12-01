@@ -1,7 +1,7 @@
 ### Dreams Template 1.0.0 Plan
 
-- Status: In progress (5/21 tasks complete | Next: B3)
-- Total Estimate: 18h 55m (Remaining: 15h 5m)
+- Status: In progress (6/21 tasks complete | Next: B4)
+- Total Estimate: 18h 55m (Remaining: 13h 35m)
 - Goal: Replace MirraGamesTemplate and MirraYoutubePlayablesTemplate with one Dreams-branded Unity WebGL template in `UnityTemplate/` that builds unchanged on Unity 2022.3 LTS through 6.7+, boots on every portal of the publishing checklist, adapts to resize and rotation within the same frame, and shows a calm, text-free, progress-driven loading screen. Universal mode ships at most 40 KB of uncompressed template files, makes no request outside the build except the portal SDK script, and leaves zero running animations once the game is shown.
 
 ### Stack
@@ -86,11 +86,12 @@
   - Verify: Playwright resizes 1280x720, 360x640, 2560x1080 and 640x360 and swaps width and height: pattern pixels appear in all 4 corner regions of every screenshot, each layer's bounding box equals the viewport, and `document.getAnimations().length <= 2` during load.
   - Note: `node Tests/Harness/checks.mjs background` passes in all 3 engines: one page walks 1280x720, 360x640, 2560x1080, 640x360, 720x1280 and 360x640; every 100 px corner differs from a layers-hidden screenshot; both layers cover the viewport; the animation bound is counted per layer (at most one transform and one opacity transition each, 4 in total, none on other elements). Layer constants: far 12x12 cells of 52 px, icon 18 px, 25% empty, opacity 0.055 to 0.075, scale 1 to 1.08; near 8x8 cells of 92 px, icon 30 px, 60% empty, opacity 0.06 to 0.1, scale 1 to 1.2; jitter 16% of a cell, rotation up to 18 degrees on top of the 45 degree grid, seed `0x0D12EA35`.
 
-- [ ] B3. Build logo, star intro, bar and finish (Depends on: B2 | Est: 1h 30m)
+- [x] B3. Build logo, star intro, bar and finish (Depends on: B2 | Est: 1h 30m)
   - Context: Invariants 3, 7, 8: the star flies in once, the bar fills under the logo, a twinkle and fade end the load; with the logo off the bar is centered.
   - Scope & Entry: `Scope: UnityTemplate/`, `Entry: index.html` (loader markup), `TemplateData/template.css`, `TemplateData/template.js` (loader view)
   - Action: Logo size `clamp(72px, 18vmin, 160px)`; bar width tied to logo width; star keyframes along the A2 curve with ease-out; glow; bar fill through `transform: scaleX()` with transition; CSS stall creep; finish sequence (twinkle, fade, removal); `SHOW_LOGO` false layout; reduced-motion branch.
   - Verify: screenshots at 640x360 with pixel ratio 1, 375x812 with pixel ratio 3, 1920x1080, and a 0x0 frame resized to 400x700: logo and bar lie fully inside the viewport and are centered within 1 px; with the logo off, the bar center equals the viewport center within 1 px.
+  - Note: `node Tests/Harness/checks.mjs logo` passes in all 3 engines (Playwright cannot open a 0x0 viewport, so the grow case starts at 1x1). The flight is a static CSS `@keyframes dreams-star-flight` (2.3 s, 0.25 s delay, linear between 10 ease-out samples of the A2 cubic; flight ends at 65%, light fades into the hole by 100%), so it starts at first paint with no script. The view (`createLoaderView`) holds no progress logic: `setProgress(value, durationMs)` moves the bar halves with equal transition durations (long durations give the creep), `close()` waits for the landing (1.75 s after start), twinkles, reveals the game, fades and removes the loader, then disposes the background; `fail()` shows the reload button. Reduced motion: no flight (opacity glimmer), no glow breathing, no layer scaling.
 
 - [ ] B4. Build the progress model, pageLoader API and error state (Depends on: B3 | Est: 1h 15m)
   - Context: Invariants 9, 10, 11: monotonic weighted progress, opt-in wait for the game, safety timeout, icon-only error with tap to reload.

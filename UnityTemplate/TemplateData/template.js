@@ -140,5 +140,59 @@
         return createBackground(document.getElementById("dreams-background"));
     }) || { setProgress: noop, dispose: noop };
 
-    window.dreamsTemplate = { settings: settings, toNumber: toNumber, isTrue: isTrue, background: background };
+    function delay(ms) {
+        return new Promise(function (resolve) { setTimeout(resolve, ms); });
+    }
+
+    // The visible loader: bar position, the closing sequence and the failure state. It holds no progress logic.
+    function createLoaderView() {
+        var loader = document.getElementById("dreams-loader");
+        var fill = loader.querySelector(".dreams-bar-fill");
+        var color = loader.querySelector(".dreams-bar-color");
+        var retry = document.getElementById("dreams-retry");
+        var startedAt = performance.now();
+        // The star lands 0.25 s + 65% of 2.3 s after the first paint; the closing twinkle waits for it.
+        var landingMs = settings.reducedMotion ? 0 : 1750;
+        var closing = null;
+
+        return {
+            // Moves the bar to a value from 0 to 1. A long duration makes a slow creep; a new value retargets smoothly.
+            setProgress: function (value, durationMs) {
+                var clamped = Math.max(0, Math.min(1, value));
+                var duration = (durationMs > 0 ? durationMs : 600) + "ms";
+                fill.style.transitionDuration = duration;
+                color.style.transitionDuration = duration;
+                fill.style.transform = "translateX(" + ((clamped - 1) * 100).toFixed(3) + "%)";
+                color.style.transform = "translateX(" + ((1 - clamped) * 100).toFixed(3) + "%)";
+                loader.setAttribute("aria-valuenow", String(Math.round(clamped * 100)));
+            },
+            // Twinkle, reveal the game, fade the loader out, then remove it. Resolves once the loader is gone.
+            close: function () {
+                if (closing) return closing;
+                var wait = Math.max(0, landingMs - (performance.now() - startedAt));
+                closing = delay(wait).then(function () {
+                    root.classList.add("dreams-finishing");
+                    return delay(settings.reducedMotion ? 200 : 450);
+                }).then(function () {
+                    root.classList.add("dreams-game-visible", "dreams-loader-leaving");
+                    return delay(450);
+                }).then(function () {
+                    if (loader.parentNode) loader.parentNode.removeChild(loader);
+                    root.classList.remove("dreams-finishing", "dreams-loader-leaving");
+                    background.dispose();
+                });
+                return closing;
+            },
+            // Nothing playable is behind a failed load: the bar gives way to a reload button.
+            fail: function () {
+                root.classList.add("dreams-failed");
+                retry.hidden = false;
+                retry.addEventListener("click", function () { location.reload(); });
+            }
+        };
+    }
+
+    var view = safely("loader view", createLoaderView) || { setProgress: noop, close: function () { return Promise.resolve(); }, fail: noop };
+
+    window.dreamsTemplate = { settings: settings, toNumber: toNumber, isTrue: isTrue, background: background, view: view };
 })();

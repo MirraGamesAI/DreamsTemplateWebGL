@@ -14,7 +14,10 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
 
 // Opens a scenario and records console errors, page errors and failed requests until the caller is done.
 async function open(browser, url, viewport, options = {}) {
-    const context = await browser.newContext({ viewport, deviceScaleFactor: options.scale || 1, reducedMotion: options.reducedMotion || "no-preference", isMobile: options.isMobile, hasTouch: options.isMobile, userAgent: options.userAgent });
+    const contextOptions = { viewport, deviceScaleFactor: options.scale || 1, reducedMotion: options.reducedMotion || "no-preference" };
+    if (options.isMobile) Object.assign(contextOptions, { isMobile: true, hasTouch: true });
+    if (options.userAgent) contextOptions.userAgent = options.userAgent;
+    const context = await browser.newContext(contextOptions);
     const page = await context.newPage();
     const problems = [];
     page.on("console", (message) => { if (message.type() === "error") problems.push(`console: ${message.text()}`); });
@@ -120,6 +123,65 @@ const checks = {
         }
         for (const problem of problems) fail(`${name}: ${problem}`);
         await context.close();
+    },
+
+    // B3: logo and bar inside the viewport and centered within 1 px at small, phone, desktop and grown-from-1x1 sizes;
+    // the star flight ends with the star faded into its slot; the bar halves move together; logo off centers the bar.
+    async logo({ browser, name, base, fail }) {
+        const cases = [
+            { label: "640x360", viewport: { width: 640, height: 360 } },
+            { label: "375x812@3", viewport: { width: 375, height: 812 }, scale: 3, isMobile: name !== "firefox" },
+            { label: "1920x1080", viewport: { width: 1920, height: 1080 } },
+            { label: "1x1-to-400x700", viewport: { width: 1, height: 1 }, grow: { width: 400, height: 700 } },
+            { label: "logo-off-1280x720", viewport: { width: 1280, height: 720 }, query: "&SHOW_LOGO=false" },
+        ];
+        for (const item of cases) {
+            const label = `${name} ${item.label}`;
+            const { context, page, problems } = await open(browser, base + "?hideAfter=-1&stall=600000" + (item.query || ""), item.viewport, item);
+            if (item.grow) await page.setViewportSize(item.grow);
+            await page.waitForTimeout(900);
+            if (item.label === "1920x1080") await shot(page, `logo-flight-${name}`);
+            await page.waitForTimeout(2000);
+            await page.evaluate(() => window.dreamsTemplate.view.setProgress(0.6));
+            await page.waitForTimeout(900);
+            const state = await page.evaluate(() => {
+                const box = (element) => {
+                    if (!element || getComputedStyle(element).display === "none") return null;
+                    const rect = element.getBoundingClientRect();
+                    return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+                };
+                const star = document.querySelector(".dreams-star");
+                const matrix = (element) => new DOMMatrixReadOnly(getComputedStyle(element).transform).m41;
+                const fill = document.querySelector(".dreams-bar-fill");
+                const color = document.querySelector(".dreams-bar-color");
+                return {
+                    width: innerWidth,
+                    height: innerHeight,
+                    logo: box(document.getElementById("dreams-logo")),
+                    bar: box(document.getElementById("dreams-bar")),
+                    starOpacity: Number(getComputedStyle(star).opacity),
+                    starRunning: star.getAnimations().filter((animation) => animation.playState === "running").length,
+                    fillShift: matrix(fill) / fill.offsetWidth,
+                    colorShift: matrix(color) / color.offsetWidth,
+                };
+            });
+            const parts = [state.logo, state.bar].filter(Boolean);
+            if (item.query && state.logo) fail(`${label}: logo shown with SHOW_LOGO=false`);
+            if (!item.query && !state.logo) fail(`${label}: logo missing`);
+            const union = {
+                left: Math.min(...parts.map((part) => part.left)),
+                top: Math.min(...parts.map((part) => part.top)),
+                right: Math.max(...parts.map((part) => part.right)),
+                bottom: Math.max(...parts.map((part) => part.bottom)),
+            };
+            if (union.left < 0 || union.top < 0 || union.right > state.width || union.bottom > state.height) fail(`${label}: loader outside the viewport ${JSON.stringify(union)}`);
+            if (Math.abs((union.left + union.right) / 2 - state.width / 2) > 1 || Math.abs((union.top + union.bottom) / 2 - state.height / 2) > 1) fail(`${label}: loader off center ${JSON.stringify(union)}`);
+            if (!item.query && (state.starRunning !== 0 || state.starOpacity > 0.01)) fail(`${label}: star still flying or visible (${state.starRunning}, ${state.starOpacity})`);
+            if (Math.abs(state.fillShift + 0.4) > 0.01 || Math.abs(state.colorShift - 0.4) > 0.01) fail(`${label}: bar halves at ${state.fillShift.toFixed(3)} and ${state.colorShift.toFixed(3)}, expected -0.4 and 0.4`);
+            for (const problem of problems) fail(`${label}: ${problem}`);
+            await shot(page, `logo-${name}-${item.label}`);
+            await context.close();
+        }
     },
 };
 
