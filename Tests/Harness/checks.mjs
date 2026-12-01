@@ -1,17 +1,18 @@
 // Harness checks of the loading experience, in Chromium, WebKit and Firefox.
 // Usage: node Tests/Harness/checks.mjs <check ...> [--shots <folder>]
-// Checks: shell (B1), background (B2), logo (B3), cutout (comet intro), progress (B4), liveness (B6), boot (D1), guards (D2), layout (D3).
+// Checks: shell (B1), background (B2), logo (B3), cutout (comet intro), progress (B4), liveness (B6), boot (D1), guards (D2), layout (D3), youtube (E1, E2).
 import path from "node:path";
 import fs from "node:fs";
 import { startServer } from "./serve.mjs";
 import { launchBrowsers } from "../Tools/browsers.mjs";
+import { recordAudio, checkLifecycle } from "../Tools/youtube-lifecycle.mjs";
 
 const argv = process.argv.slice(2);
 const shotsIndex = argv.indexOf("--shots");
 const shots = shotsIndex >= 0 ? argv[shotsIndex + 1] : null;
 const selected = argv.filter((value, index) => !value.startsWith("--") && !(shotsIndex >= 0 && index === shotsIndex + 1));
 if (!selected.length) {
-    console.log("No check named. Checks: shell, background, logo, cutout, progress, liveness, boot, guards, layout.");
+    console.log("No check named. Checks: shell, background, logo, cutout, progress, liveness, boot, guards, layout, youtube.");
     process.exit(2);
 }
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -795,6 +796,32 @@ const checks = {
             if (sizes.zero.join() !== "100%,100%" || sizes.real.join() !== "100%,563px") fail(`${label}: ${JSON.stringify(sizes)}`);
             await context.close();
         }
+    },
+
+    // E1: the YouTube pause holds the engine frames, every audio context, input and new requests; resume releases them;
+    // the platform audio switch sets the master gains; the boot hands preMainLoop and the instance to the lifecycle.
+    async youtube({ browser, name, base, fail }) {
+        const label = `${name} lifecycle`;
+        const context = await browser.newContext({ viewport: { width: 960, height: 540 } });
+        await context.addInitScript(recordAudio);
+        const page = await context.newPage();
+        const problems = [];
+        page.on("console", (message) => { if (message.type() === "error") problems.push(message.text()); });
+        page.on("pageerror", (error) => problems.push(error.message));
+        await page.goto(`${base}?YOUTUBE_PLAYABLES=true&stall=200&hideAfter=300`, { waitUntil: "load" });
+        await page.waitForFunction(() => window.unityGameInstance && window.unityGameInstance.Module.frames > 2, null, { timeout: 20000 });
+        const wiring = await page.evaluate(() => ({
+            lifecycle: !!window.playablesLifecycle && Object.isFrozen(window.playablesLifecycle),
+            preMainLoop: window.fakeUnity.config.preMainLoop === window.playablesLifecycle.preMainLoop,
+        }));
+        if (!wiring.lifecycle || !wiring.preMainLoop) fail(`${label}: wiring ${JSON.stringify(wiring)}`);
+        // The game is playable once the loader leaves; input goes to the canvas from then on.
+        await page.evaluate(() => window.pageLoader.hide());
+        await page.waitForFunction(() => window.pageLoader.state() === "hidden", null, { timeout: 20000 });
+        const result = await checkLifecycle(page, "window.unityGameInstance.Module.frames", fail, label);
+        console.log(`  youtube ${label}: ${result.contexts} audio contexts, frames ${result.frames.join(" / ")}`);
+        if (problems.length) fail(`${label}: ${problems.join("; ")}`);
+        await context.close();
     },
 };
 

@@ -605,6 +605,9 @@
         safely("alert guard", function () {
             window.alert = function (message) { console.warn("[Dreams template] Blocked alert: " + message); };
         });
+        // YouTube: every frame checks the platform pause, from the first frame Unity runs.
+        var lifecycle = settings.youtube ? window.playablesLifecycle : null;
+        if (lifecycle) unityConfig.preMainLoop = lifecycle.preMainLoop;
 
         return loadScript(unity.loaderUrl).then(function () {
             if (typeof window.createUnityInstance !== "function") throw new Error("The Unity loader did not define createUnityInstance: " + unity.loaderUrl);
@@ -616,6 +619,7 @@
         }).then(function (instance) {
             started = true;
             window.unityGameInstance = instance;
+            if (lifecycle) safely("YouTube lifecycle", function () { lifecycle.attachUnity(instance); });
             loader.engineReady();
             return instance;
         }).catch(function (error) {

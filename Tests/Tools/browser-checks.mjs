@@ -1,12 +1,13 @@
 // Browser checks on real Unity builds from build-matrix.mjs, in Chromium, WebKit and Firefox.
 // Usage: node Tests/Tools/browser-checks.mjs <check ...> [--version 2022.3.62f3,6000.6.7f1]
-// Checks: layout (D3). Builds are read from Tests/Builds/<version>/<scenario>. Exits 1 when a check fails, 2 when
+// Checks: layout (D3), youtube (E1, E2). Builds are read from Tests/Builds/<version>/<scenario>. Exits 1 when a check fails, 2 when
 // no check is named or a build is missing.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchBrowsers } from "./browsers.mjs";
 import { serveFolder } from "./serve-folder.mjs";
+import { recordAudio, checkLifecycle } from "./youtube-lifecycle.mjs";
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const argv = process.argv.slice(2);
@@ -14,12 +15,14 @@ const versionIndex = argv.indexOf("--version");
 const versions = versionIndex >= 0 ? argv[versionIndex + 1].split(",") : ["2022.3.62f3", "6000.6.7f1"];
 const selected = argv.filter((value, index) => !value.startsWith("--") && !(versionIndex >= 0 && index === versionIndex + 1));
 if (!selected.length) {
-    console.log("No check named. Checks: layout.");
+    console.log("No check named. Checks: layout, youtube.");
     process.exit(2);
 }
 
 const phone = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36";
 const gameOrigin = "https://game.dreams-template.test/";
+const youtubeSdk = "https://www.youtube.com/game_api/v1";
+const youtubeMock = fs.readFileSync(path.join(repository, "Tests", "Harness", "ytgame-mock.js"), "utf8");
 
 function buildFolder(version, scenario) {
     const folder = path.join(repository, "Tests", "Builds", version, scenario);
@@ -38,8 +41,13 @@ async function openGame(browser, name, url, options = {}) {
     if (options.userAgent) contextOptions.userAgent = options.userAgent;
     if (options.mobile && name !== "firefox") Object.assign(contextOptions, { isMobile: true, hasTouch: true });
     const context = await browser.newContext(contextOptions);
+    for (const script of options.init || []) await context.addInitScript(script);
     const page = await context.newPage();
     const problems = [];
+    const requests = [];
+    page.on("request", (request) => requests.push(request.url()));
+    // The Playables SDK is answered by the local mock, which the tests drive through window.ytgameMock.
+    if (options.youtube) await page.route(youtubeSdk, (route) => route.fulfill({ contentType: "text/javascript", body: youtubeMock }));
     page.on("console", (message) => { if (message.type() === "error") problems.push(`console: ${message.text()}`); });
     page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
     page.on("dialog", (dialog) => { problems.push(`dialog: ${dialog.message()}`); dialog.dismiss().catch(() => { }); });
@@ -55,7 +63,7 @@ async function openGame(browser, name, url, options = {}) {
     }
     await target.waitForFunction(() => window.pageLoader && window.pageLoader.state() === "hidden" && window.templateProbe && window.templateProbe.frame > 2, null, { timeout: 60000 });
     return {
-        context, page, target, problems,
+        context, page, target, problems, requests,
         close: async () => { await page.unrouteAll({ behavior: "ignoreErrors" }); await context.close(); },
     };
 }
@@ -175,6 +183,24 @@ const checks = {
         } finally {
             universal.close();
             portrait.close();
+        }
+    },
+
+    // E1: on the real engine the YouTube pause holds frames, audio, input and new requests, and resume releases them;
+    // the platform audio switch sets the master gains; preMainLoop is the lifecycle hook.
+    async youtube({ browser, name, version, fail }) {
+        const youtube = await serveFolder(buildFolder(version, "youtube"));
+        try {
+            const label = `${name} ${version} youtube`;
+            const game = await openGame(browser, name, youtube.url, { youtube: true, init: [recordAudio] });
+            const wired = await game.page.evaluate(() => window.unityGameInstance.Module.preMainLoop === window.playablesLifecycle.preMainLoop);
+            if (!wired) fail(`${label}: preMainLoop is not the lifecycle hook`);
+            const result = await checkLifecycle(game.page, "window.templateProbe.frame", fail, label);
+            console.log(`  youtube ${label}: ${result.contexts} audio contexts, frames ${result.frames.join(" / ")}`);
+            if (game.problems.length) fail(`${label}: ${game.problems.join("; ")}`);
+            await game.close();
+        } finally {
+            youtube.close();
         }
     },
 };
