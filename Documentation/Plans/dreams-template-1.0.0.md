@@ -1,7 +1,7 @@
 ### Dreams Template 1.0.0 Plan
 
-- Status: In progress (2/21 tasks complete | Next: A3)
-- Total Estimate: 18h 55m (Remaining: 17h 50m)
+- Status: In progress (3/21 tasks complete | Next: B1)
+- Total Estimate: 18h 55m (Remaining: 17h 5m)
 - Goal: Replace MirraGamesTemplate and MirraYoutubePlayablesTemplate with one Dreams-branded Unity WebGL template in `UnityTemplate/` that builds unchanged on Unity 2022.3 LTS through 6.7+, boots on every portal of the publishing checklist, adapts to resize and rotation within the same frame, and shows a calm, text-free, progress-driven loading screen. Universal mode ships at most 40 KB of uncompressed template files, makes no request outside the build except the portal SDK script, and leaves zero running animations once the game is shown.
 
 ### Stack
@@ -63,11 +63,12 @@
   - Verify: the sheet overlays the star path on the unchanged D body at 8x; a Playwright screenshot compare against a solid reference shows no gap or overlap wider than 1 px at 8x, and the source icon and the D body render pixel-identical.
   - Note: Geometry source of truth is `Tests/Harness/brand-geometry.html` (`dPath`, `starPath`, star center (48.8, 49.6), flight cubic (-6, 108) (10, 84) (26, 62) (48.8, 49.6) in icon units, icon paths). The star path is the D contour from (40.92, 58.34) to (36.41, 53.34) closed by `C37.6 54.45 39.5 56.6 40.9246 58.339Z`. `node Tests/Harness/check-geometry.mjs` passes in Chromium, WebKit and Firefox with 0 wide gap, overlap and spill pixels.
 
-- [ ] A3. Build the fake-Unity harness (Depends on: A1 | Est: 45m)
+- [x] A3. Build the fake-Unity harness (Depends on: A1 | Est: 45m)
   - Context: Visual and loader work must iterate in seconds in 3 browser engines without Unity builds; Invariant 16 lets the harness serve `TemplateData/` unchanged.
   - Scope & Entry: `Scope: Tests/Harness/`, `Entry: Tests/Harness/serve.mjs`, `Tests/Harness/fake-loader.js` (new)
   - Action: Dependency-free Node HTTP server that preprocesses `UnityTemplate/index.html` (`{{{ expression }}}` and nested `#if`/`#else`/`#endif` evaluated as JavaScript over a variable set, the same way as Unity) with variables from the query string, serves `TemplateData/` as is and serves `Build/fake.loader.js`, whose `createUnityInstance` plays a scripted timeline: progress steps, stall length, failure point (`download`, `engine`, `none`), resolve delay and a delayed `pageLoader.hide()` call. Scenario query keys: `logo`, `wait`, `youtube`, `stall`, `fail`, `hideAfter`, `safety`.
   - Verify: `node Tests/Harness/serve.mjs --selftest` preprocesses a fixture with nested `#if`/`#else` blocks and `JSON.stringify` expressions and prints `selftest: pass`.
+  - Note: Harness contract: UPPER_CASE query keys are template variables; lower-case keys `stall`, `fail`, `hideAfter`, `speed`, `size` drive `fake-loader.js`, which build-file requests read from the `Referer`. `safety` injects `window.dreamsTemplateOverrides = { safetyTimeoutMs }` before `</head>`, the only test hook `template.js` reads. The YouTube and CrazyGames SDK URLs are rewritten to `Harness/ytgame-mock.js` (driven through `window.ytgameMock`) and `Harness/crazygames-mock.js`. `Build/<file>.zip` is a valid single-entry deflate zip. `startServer(port)` is exported for test scripts.
 
 ### B. Loading Experience (Depends on: A | Est: 5h 15m)
 
