@@ -1,7 +1,7 @@
 ### Dreams Template 1.0.0 Plan
 
-- Status: In progress (17/25 tasks complete | Next: F1)
-- Total Estimate: 21h 15m (Remaining: 6h 10m)
+- Status: In progress (18/25 tasks complete | Next: F2)
+- Total Estimate: 21h 15m (Remaining: 5h 40m)
 - Goal: Replace MirraGamesTemplate and MirraYoutubePlayablesTemplate with one Dreams-branded Unity WebGL template in `UnityTemplate/` that builds unchanged on Unity 2022.3 LTS through 6.7+, boots on every portal of the publishing checklist, adapts to resize and rotation within the same frame, and shows a calm, text-free, progress-driven loading screen. Universal mode ships at most 72 KB of template files (24 KB gzip), makes no request outside the build except the portal SDK script, and leaves zero running animations once the game is shown.
 
 ### Stack
@@ -181,11 +181,12 @@
 
 ### F. Packaging and Verification (Depends on: E | Est: 4h)
 
-- [ ] F1. Add Unity meta files and the thumbnail (Depends on: E2 | Est: 30m)
+- [x] F1. Add Unity meta files and the thumbnail (Depends on: E2 | Est: 30m)
   - Context: Invariant 23 and the Unity template picker; file set is final after E2.
   - Scope & Entry: `Scope: UnityTemplate/`, `Entry: UnityTemplate/thumbnail.png` (new), `*.meta` (new)
   - Action: Render a 128x128 `thumbnail.png` from the D icon on the dark theme with Playwright; write `.meta` files with random fixed GUIDs for every file and folder (`folderAsset: yes` for folders, `DefaultImporter` for files, `TextureImporter` for the PNG).
   - Verify: a fresh copy into the 2022.3 test project imports with no warning in `Editor.log`, and `git status` inside that copy shows no `.meta` change after import.
+  - Note: Passes on 2022.3.62f3 and 6000.6.7f1: after importing a fresh copy, all 8 `.meta` files are byte-identical to the committed ones and the log has no warning for the template. Deviation: Unity imports every file of a WebGL template folder, `thumbnail.png` included, with `DefaultImporter` (checked by importing the PNG without a meta), so there is no `TextureImporter` meta. `.editorconfig` keeps the trailing space Unity writes after `userData:` in `.meta` files. `thumbnail.png` (128x128, 11.6 KB) is rendered by `node Tests/Tools/render-thumbnail.mjs` from the brand D of `brand-geometry.html`.
 
 - [ ] F2. Run the cross-version build matrix (Depends on: F1 | Est: 1h)
   - Context: The 2022.3 to 6.7+ promise holds only when every installed editor builds and boots the template.
