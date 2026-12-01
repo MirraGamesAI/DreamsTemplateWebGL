@@ -230,6 +230,29 @@ const checks = {
         } finally {
             youtube.close();
         }
+
+        // Unity 6.6 progressive asset loading in YouTube mode: every listed data file and the .wasm come only as zips,
+        // and the engine finds them under their own paths.
+        const progressiveFolder = path.join(repository, "Tests", "Builds", version, "youtube-progressive");
+        if (!fs.existsSync(path.join(progressiveFolder, "index.html"))) return;
+        const progressive = await serveFolder(progressiveFolder, { nonce: "yt3Nonce" });
+        try {
+            const label = `${name} ${version} youtube progressive`;
+            const started = Date.now();
+            const game = await openGame(browser, name, progressive.url, { youtube: true });
+            const seconds = (Date.now() - started) / 1000;
+            const lists = await game.page.evaluate(() => [window.dreamsTemplateConfig.unity.primaryDataUrls, window.dreamsTemplateConfig.unity.secondaryDataUrls]);
+            const files = lists[0].concat(lists[1]).map((url) => "/" + encodeURI(url));
+            const paths = game.requests.filter((url) => url.startsWith(progressive.url)).map((url) => new URL(url).pathname);
+            const missing = files.filter((file) => !paths.includes(file + ".zip"));
+            const plain = paths.filter((file) => files.includes(file) || /\.wasm$/.test(file));
+            if (!files.length || missing.length || plain.length || !paths.some((file) => /\.wasm\.zip$/.test(file))) fail(`${label}: missing zips ${missing.join(", ")}, plain requests ${plain.join(", ")}`);
+            console.log(`  youtube ${label}: ${seconds.toFixed(1)} s to the scene, ${files.length} data files from zips`);
+            if (game.problems.length) fail(`${label}: ${game.problems.join("; ")}`);
+            await game.close();
+        } finally {
+            progressive.close();
+        }
     },
 };
 

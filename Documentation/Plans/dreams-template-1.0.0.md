@@ -1,7 +1,7 @@
 ### Dreams Template 1.0.0 Plan
 
-- Status: In progress (18/25 tasks complete | Next: F2)
-- Total Estimate: 21h 15m (Remaining: 5h 40m)
+- Status: In progress (19/25 tasks complete | Next: F3)
+- Total Estimate: 21h 15m (Remaining: 4h 40m)
 - Goal: Replace MirraGamesTemplate and MirraYoutubePlayablesTemplate with one Dreams-branded Unity WebGL template in `UnityTemplate/` that builds unchanged on Unity 2022.3 LTS through 6.7+, boots on every portal of the publishing checklist, adapts to resize and rotation within the same frame, and shows a calm, text-free, progress-driven loading screen. Universal mode ships at most 72 KB of template files (24 KB gzip), makes no request outside the build except the portal SDK script, and leaves zero running animations once the game is shown.
 
 ### Stack
@@ -188,11 +188,12 @@
   - Verify: a fresh copy into the 2022.3 test project imports with no warning in `Editor.log`, and `git status` inside that copy shows no `.meta` change after import.
   - Note: Passes on 2022.3.62f3 and 6000.6.7f1: after importing a fresh copy, all 8 `.meta` files are byte-identical to the committed ones and the log has no warning for the template. Deviation: Unity imports every file of a WebGL template folder, `thumbnail.png` included, with `DefaultImporter` (checked by importing the PNG without a meta), so there is no `TextureImporter` meta. `.editorconfig` keeps the trailing space Unity writes after `userData:` in `.meta` files. `thumbnail.png` (128x128, 11.6 KB) is rendered by `node Tests/Tools/render-thumbnail.mjs` from the brand D of `brand-geometry.html`.
 
-- [ ] F2. Run the cross-version build matrix (Depends on: F1 | Est: 1h)
+- [x] F2. Run the cross-version build matrix (Depends on: F1 | Est: 1h)
   - Context: The 2022.3 to 6.7+ promise holds only when every installed editor builds and boots the template.
   - Scope & Entry: `Scope: Tests/`, `Entry: Tests/Tools/build-matrix.mjs`
   - Action: Every scenario on 2022.3.62f3 and 6000.6.7f1; `universal` and `youtube` on 6000.0.85f1, 6000.3.27f1 and 6000.5.11f1; `progressive` on 6000.6.7f1 when available.
   - Verify: every build exits 0 and reaches a running scene in Chromium with 0 console errors; results table recorded as a `Note:` line.
+  - Note: Passes. 25 builds exit 0: 2022.3.62f3 (universal, uncompressed, logo-off, wait, portrait, youtube, unregistered; progressive and youtube-progressive skip, no such setting), 6000.0.85f1, 6000.3.27f1 and 6000.5.11f1 (universal, youtube, unregistered), 6000.6.7f1 (all 9 scenarios). `node Tests/Tools/smoke-build.mjs <folders>` (now many folders per run, the YouTube SDK answered by the mock, YouTube builds expected to wait) passes every build in Chromium, WebKit and Firefox: 75 runs, 0 console errors, 0 dialogs; 1.7 to 3.5 s to the game, 3.7 to 8.3 s with a wait or YouTube (the probe content stage takes 2 s). Found: Unity 6.6 progressive asset loading names each data file in its virtual file system after its URL and strips only `.gz` and `.br` (`UnityLoader.js` `createDataFile`), so a progressive build with Decompression Fallback (`.unityweb`) never starts, with Unity's own templates too (reproduced with a Minimal-template page); the rig builds `progressive` uncompressed and the release lists it as a known Unity issue. The same rule broke YouTube mode with progressive loading, where unzipped files became blob URLs and so wrong file names: progressive builds now keep their URLs and are answered from memory, matched by absolute URL (new `youtube-progressive` scenario; the matrix zips every listed data file; `browser-checks.mjs youtube` and the harness `youtube` progressive case pass in all 3 engines).
 
 - [ ] F3. Run the publishing checklist tools (Depends on: F2 | Est: 45m)
   - Context: The template must pass every template-owned automated item: A1, A9, A11, A12, A13, A15, A16, A18, D18, E5, E8, F10, F22, G10, G22.
