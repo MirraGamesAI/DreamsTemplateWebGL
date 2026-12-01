@@ -19,7 +19,7 @@ const sources = path.join(repository, "Tests", "UnityProject");
 const template = path.join(repository, "UnityTemplate");
 const buildsRoot = path.join(repository, "Tests", "Builds");
 
-const allScenarios = ["universal", "uncompressed", "logo-off", "wait", "portrait", "youtube", "progressive", "unregistered"];
+const allScenarios = ["universal", "uncompressed", "logo-off", "wait", "portrait", "youtube", "progressive", "youtube-progressive", "unregistered"];
 const matrix = {
     "2022.3.62f3": allScenarios,
     "6000.0.85f1": ["universal", "youtube", "unregistered"],
@@ -78,14 +78,20 @@ function prepareProject(version, name) {
     return project;
 }
 
-// The SDK build processor replaces Build/<name>.data and Build/<name>.wasm with <file>.zip archives.
+// The SDK build processor replaces Build/<name>.data and Build/<name>.wasm with <file>.zip archives. With progressive
+// asset loading every data file listed in index.html is zipped the same way, under its own name.
 function zipForYouTube(folder) {
+    const zip = (source) => {
+        fs.writeFileSync(source + ".zip", zipSingle(path.basename(source), fs.readFileSync(source)));
+        fs.rmSync(source);
+    };
     const build = path.join(folder, "Build");
     for (const file of fs.readdirSync(build)) {
-        if (!/\.(data|wasm)$/.test(file)) continue;
-        const source = path.join(build, file);
-        fs.writeFileSync(source + ".zip", zipSingle(file, fs.readFileSync(source)));
-        fs.rmSync(source);
+        if (/\.(data|wasm)$/.test(file)) zip(path.join(build, file));
+    }
+    const html = fs.readFileSync(path.join(folder, "index.html"), "utf8");
+    for (const match of html.matchAll(/(?:primary|secondary)DataUrls: (\[[^\]]*\])/g)) {
+        for (const url of JSON.parse(match[1])) zip(path.join(folder, url));
     }
 }
 
@@ -98,8 +104,9 @@ function checkPage(folder, scenario) {
     if (/^\s*#(if|else|endif)\b/m.test(html)) problems.push("unresolved #if");
     const firstScript = /<script\b[^>]*>/.exec(html);
     const youtubeFirst = !!firstScript && firstScript[0].includes("youtube.com/game_api");
-    if (scenario === "youtube" && !youtubeFirst) problems.push("YouTube SDK is not the first script");
-    if (scenario !== "youtube" && html.includes("youtube.com/game_api")) problems.push("YouTube SDK in a non-YouTube build");
+    const isYouTube = scenario.startsWith("youtube");
+    if (isYouTube && !youtubeFirst) problems.push("YouTube SDK is not the first script");
+    if (!isYouTube && html.includes("youtube.com/game_api")) problems.push("YouTube SDK in a non-YouTube build");
     // A build of a project that never registered the template variables must receive none of them.
     if (scenario === "unregistered" && !/desktopAspectRatio: ""/.test(html)) problems.push("template variables were passed to an unregistered build");
     return problems;
@@ -136,7 +143,7 @@ for (const [version, scenarios] of Object.entries(matrix)) {
         const entry = { version, scenario, ...(results[scenario] || { result: "Missing" }), problems: [] };
         const folder = path.join(versionRoot, scenario);
         if (entry.result === "Succeeded") {
-            if (scenario === "youtube") zipForYouTube(folder);
+            if (scenario.startsWith("youtube")) zipForYouTube(folder);
             entry.problems = checkPage(folder, scenario);
         }
         if (entry.result !== "Skipped" && (entry.result !== "Succeeded" || entry.problems.length)) failed = true;

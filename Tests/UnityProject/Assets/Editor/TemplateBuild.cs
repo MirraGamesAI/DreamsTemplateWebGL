@@ -53,7 +53,10 @@ public static class TemplateBuild
             // The MirraSDK5 YouTube build processor disables compression and zips .data and .wasm after the build;
             // build-matrix.mjs does the zipping here.
             ["youtube"] = new Scenario { Compression = WebGLCompressionFormat.Disabled, DecompressionFallback = false, Values = With("YOUTUBE_PLAYABLES", "true") },
-            ["progressive"] = new Scenario { ProgressiveAssetLoading = true, Values = With() },
+            // Unity 6.6 names progressive data files in its virtual file system after their URLs and strips only .gz and
+            // .br, so Decompression Fallback (.unityweb) breaks the engine start with any template: built uncompressed.
+            ["progressive"] = new Scenario { ProgressiveAssetLoading = true, Compression = WebGLCompressionFormat.Disabled, DecompressionFallback = false, Values = With() },
+            ["youtube-progressive"] = new Scenario { ProgressiveAssetLoading = true, Compression = WebGLCompressionFormat.Disabled, DecompressionFallback = false, Values = With("YOUTUBE_PLAYABLES", "true") },
             // A project that never selected the template in Player Settings: no variable registered, defaults only.
             ["unregistered"] = new Scenario { Unregistered = true },
         };
