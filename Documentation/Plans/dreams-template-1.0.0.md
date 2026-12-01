@@ -1,7 +1,7 @@
 ### Dreams Template 1.0.0 Plan
 
-- Status: In progress (6/21 tasks complete | Next: B4)
-- Total Estimate: 18h 55m (Remaining: 13h 35m)
+- Status: In progress (7/21 tasks complete | Next: B5)
+- Total Estimate: 18h 55m (Remaining: 12h 20m)
 - Goal: Replace MirraGamesTemplate and MirraYoutubePlayablesTemplate with one Dreams-branded Unity WebGL template in `UnityTemplate/` that builds unchanged on Unity 2022.3 LTS through 6.7+, boots on every portal of the publishing checklist, adapts to resize and rotation within the same frame, and shows a calm, text-free, progress-driven loading screen. Universal mode ships at most 40 KB of uncompressed template files, makes no request outside the build except the portal SDK script, and leaves zero running animations once the game is shown.
 
 ### Stack
@@ -93,11 +93,12 @@
   - Verify: screenshots at 640x360 with pixel ratio 1, 375x812 with pixel ratio 3, 1920x1080, and a 0x0 frame resized to 400x700: logo and bar lie fully inside the viewport and are centered within 1 px; with the logo off, the bar center equals the viewport center within 1 px.
   - Note: `node Tests/Harness/checks.mjs logo` passes in all 3 engines (Playwright cannot open a 0x0 viewport, so the grow case starts at 1x1). The flight is a static CSS `@keyframes dreams-star-flight` (2.3 s, 0.25 s delay, linear between 10 ease-out samples of the A2 cubic; flight ends at 65%, light fades into the hole by 100%), so it starts at first paint with no script. The view (`createLoaderView`) holds no progress logic: `setProgress(value, durationMs)` moves the bar halves with equal transition durations (long durations give the creep), `close()` waits for the landing (1.75 s after start), twinkles, reveals the game, fades and removes the loader, then disposes the background; `fail()` shows the reload button. Reduced motion: no flight (opacity glimmer), no glow breathing, no layer scaling.
 
-- [ ] B4. Build the progress model, pageLoader API and error state (Depends on: B3 | Est: 1h 15m)
+- [x] B4. Build the progress model, pageLoader API and error state (Depends on: B3 | Est: 1h 15m)
   - Context: Invariants 9, 10, 11: monotonic weighted progress, opt-in wait for the game, safety timeout, icon-only error with tap to reload.
   - Scope & Entry: `Scope: UnityTemplate/TemplateData/`, `Entry: template.js` (progress and `window.pageLoader`)
   - Action: Stage weights per mode; update threshold; `show`, `setStage`, `setContentProgress`, `fail`, `hide`; safety timeout 180 s (shortened by the harness `safety` key only); `fail()` swaps the bar for the error button; `hide()` runs the B3 finish sequence, then disposes the background near layer and removes the loader.
   - Verify: harness scenarios default, `stall=8000`, `wait=true&hideAfter=3000`, `fail=download`, `fail=engine` and `wait=true&safety=2000` each reach their expected end state in Chromium, WebKit and Firefox; the displayed progress, sampled every 50 ms, never decreases; after hide `document.getAnimations().length === 0` and `#dreams-loader` is absent.
+  - Note: `node Tests/Harness/checks.mjs progress` passes in all 3 engines (the wait key is the variable `LOADER_WAITS_FOR_GAME=true`). Creep: 700 ms after the last report the bar heads for everything finished plus 95% of the current stage over a 20 s ease-out transition; a report applies only above the drawn bar (`view.visible()`), which keeps the bar monotonic. `hide()` before the engine is ready is remembered. `pageLoader.state()` returns `loading`, `waiting`, `closing`, `hidden` or `failed`. A minimal `boot()` (loader script, `createUnityInstance`, `showBanner`, `errorHandler`, `window.unityGameInstance`) landed here because the scenarios need it; D1 completes the variable mapping. YouTube waits like `LOADER_WAITS_FOR_GAME` until E2 adds the `gameReady` hook.
 
 - [ ] B5. Review the visuals with the owner (Depends on: B4 | Est: 30m plus owner review)
   - Context: The design was specified in words; tuning before engine work avoids rework.

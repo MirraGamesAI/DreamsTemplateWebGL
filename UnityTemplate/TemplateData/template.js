@@ -155,7 +155,17 @@
         var landingMs = settings.reducedMotion ? 0 : 1750;
         var closing = null;
 
+        // Bar position as drawn right now, read from the running transition, from 0 to 1.
+        function visible() {
+            var match = /matrix\(([^)]+)\)/.exec(getComputedStyle(fill).transform || "");
+            var width = fill.offsetWidth;
+            if (!match || !width) return 0;
+            var shift = parseFloat(match[1].split(",")[4]);
+            return isFinite(shift) ? Math.max(0, Math.min(1, 1 + shift / width)) : 0;
+        }
+
         return {
+            visible: visible,
             // Moves the bar to a value from 0 to 1. A long duration makes a slow creep; a new value retargets smoothly.
             setProgress: function (value, durationMs) {
                 var clamped = Math.max(0, Math.min(1, value));
@@ -192,7 +202,194 @@
         };
     }
 
-    var view = safely("loader view", createLoaderView) || { setProgress: noop, close: function () { return Promise.resolve(); }, fail: noop };
+    var view = safely("loader view", createLoaderView) || { visible: function () { return 0; }, setProgress: noop, close: function () { return Promise.resolve(); }, fail: noop };
+
+    // One loader from the first paint until the game is playable. Stages: download (Unity progress 0 to 0.9, or the
+    // YouTube zip download), engine (0.9 to 1) and, when the loader waits for the game, content (reported by the game).
+    // The bar only moves forward: a report below what the bar already shows is held, and between reports the bar creeps
+    // toward 95% of the current stage through one long CSS transition.
+    function createPageLoader() {
+        var waiting = settings.waitsForGame || settings.youtube;
+        var stages = ["download", "engine", "content"];
+        var weights = waiting ? { download: 0.6, engine: 0.1, content: 0.3 } : { download: 0.85, engine: 0.15, content: 0 };
+        var progress = { download: 0, engine: 0, content: 0 };
+        var state = "loading";
+        var isEngineReady = false;
+        var isHideRequested = false;
+        var lastAppliedAt = 0;
+        var applied = 0;
+        var trailingTimer = 0;
+        var creepTimer = 0;
+        var safetyTimer = 0;
+        var creepDelayMs = 700;
+        var creepDurationMs = 20000;
+
+        function total() {
+            return weights.download * progress.download + weights.engine * progress.engine + weights.content * progress.content;
+        }
+
+        // Highest value the creep may reach: everything finished so far plus 95% of the stage in progress.
+        function ceiling() {
+            var value = 0;
+            for (var index = 0; index < stages.length; index++) {
+                var stage = stages[index];
+                if (progress[stage] >= 1) {
+                    value += weights[stage];
+                    continue;
+                }
+                if (weights[stage] > 0) value += weights[stage] * Math.max(progress[stage], 0.95);
+                break;
+            }
+            return Math.min(value, 0.995);
+        }
+
+        function scheduleCreep() {
+            clearTimeout(creepTimer);
+            creepTimer = setTimeout(function () {
+                if (state !== "loading" && state !== "waiting") return;
+                var target = ceiling();
+                if (target > view.visible() + 0.002) {
+                    applied = target;
+                    view.setProgress(target, creepDurationMs);
+                }
+            }, creepDelayMs);
+        }
+
+        // Applies the current total when it moved at least 0.5% or 100 ms passed, and never below the drawn bar.
+        function render() {
+            if (state !== "loading" && state !== "waiting") return;
+            var value = Math.min(1, total());
+            background.setProgress(value);
+            var now = performance.now();
+            clearTimeout(trailingTimer);
+            if (value - applied < 0.005 && now - lastAppliedAt < 100) {
+                trailingTimer = setTimeout(render, 100 - (now - lastAppliedAt));
+                return;
+            }
+            lastAppliedAt = now;
+            if (value > view.visible() + 0.001) {
+                applied = value;
+                view.setProgress(value, 600);
+            }
+            scheduleCreep();
+        }
+
+        function stopTimers() {
+            clearTimeout(trailingTimer);
+            clearTimeout(creepTimer);
+            clearTimeout(safetyTimer);
+        }
+
+        function close() {
+            if (state === "closing" || state === "hidden" || state === "failed") return;
+            state = "closing";
+            stopTimers();
+            background.setProgress(1);
+            view.setProgress(1, 350);
+            if (window.performance && performance.mark) safely("performance mark", function () { performance.mark("game-ready"); });
+            delay(350).then(function () {
+                return view.close();
+            }).then(function () {
+                state = "hidden";
+            });
+        }
+
+        var api = {
+            show: noop,
+            setStage: function (stage, value) {
+                if (!(stage in progress) || state === "closing" || state === "hidden" || state === "failed") return;
+                var number = Number(value);
+                progress[stage] = Math.max(progress[stage], Math.min(1, isFinite(number) ? number : 0));
+                render();
+            },
+            setContentProgress: function (value) {
+                api.setStage("content", value);
+            },
+            // Called by the boot once the engine runs. Without a wait the loader closes now; otherwise the game, YouTube's
+            // gameReady or the safety timeout closes it.
+            engineReady: function () {
+                if (isEngineReady) return;
+                isEngineReady = true;
+                api.setStage("download", 1);
+                api.setStage("engine", 1);
+                if (!waiting || isHideRequested) return close();
+                state = "waiting";
+                safetyTimer = setTimeout(function () {
+                    console.warn("[Dreams template] The game did not hide the loader within " + settings.safetyTimeoutMs + " ms; hiding it now.");
+                    close();
+                }, settings.safetyTimeoutMs);
+            },
+            hide: function () {
+                if (!isEngineReady) {
+                    isHideRequested = true;
+                    return;
+                }
+                close();
+            },
+            fail: function () {
+                if (state === "closing" || state === "hidden" || state === "failed") return;
+                state = "failed";
+                stopTimers();
+                view.fail();
+            },
+            state: function () { return state; }
+        };
+        return api;
+    }
+
+    var pageLoader = safely("page loader", createPageLoader);
+    if (pageLoader) {
+        window.pageLoader = pageLoader;
+        pageLoader.setStage("download", 0);
+    }
+
+    function loadScript(url) {
+        return new Promise(function (resolve, reject) {
+            var script = document.createElement("script");
+            script.src = url;
+            script.onload = function () { resolve(); };
+            script.onerror = function () { reject(new Error("Failed to load " + url)); };
+            document.body.appendChild(script);
+        });
+    }
+
+    // Starts the engine and drives the loader. Every failure on the way ends in the loader's failure state.
+    function boot() {
+        var unity = config.unity || {};
+        var canvas = document.getElementById("unity-canvas");
+        var loader = pageLoader || { setStage: noop, engineReady: noop, fail: noop };
+        var unityConfig = {};
+        Object.keys(unity).forEach(function (key) {
+            if (key !== "loaderUrl") unityConfig[key] = unity[key];
+        });
+        unityConfig.arguments = [];
+        unityConfig.showBanner = function (message, type) {
+            if (type === "error") console.error(message);
+            else console.warn(message);
+        };
+        // Without this handler Unity reports a runtime error with alert(), which portals forbid.
+        unityConfig.errorHandler = function (message, filename, lineno) {
+            console.error(message, filename, lineno);
+            return true;
+        };
+
+        return loadScript(unity.loaderUrl).then(function () {
+            if (typeof window.createUnityInstance !== "function") throw new Error("The Unity loader did not define createUnityInstance: " + unity.loaderUrl);
+            return window.createUnityInstance(canvas, unityConfig, function (value) {
+                loader.setStage("download", value / 0.9);
+                if (value >= 1) loader.setStage("engine", 1);
+            });
+        }).then(function (instance) {
+            window.unityGameInstance = instance;
+            loader.engineReady();
+            return instance;
+        }).catch(function (error) {
+            console.error("[Dreams template] The game failed to load:", error);
+            loader.fail();
+        });
+    }
 
     window.dreamsTemplate = { settings: settings, toNumber: toNumber, isTrue: isTrue, background: background, view: view };
+
+    boot();
 })();

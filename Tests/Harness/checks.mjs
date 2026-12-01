@@ -177,9 +177,98 @@ const checks = {
             if (union.left < 0 || union.top < 0 || union.right > state.width || union.bottom > state.height) fail(`${label}: loader outside the viewport ${JSON.stringify(union)}`);
             if (Math.abs((union.left + union.right) / 2 - state.width / 2) > 1 || Math.abs((union.top + union.bottom) / 2 - state.height / 2) > 1) fail(`${label}: loader off center ${JSON.stringify(union)}`);
             if (!item.query && (state.starRunning !== 0 || state.starOpacity > 0.01)) fail(`${label}: star still flying or visible (${state.starRunning}, ${state.starOpacity})`);
-            if (Math.abs(state.fillShift + 0.4) > 0.01 || Math.abs(state.colorShift - 0.4) > 0.01) fail(`${label}: bar halves at ${state.fillShift.toFixed(3)} and ${state.colorShift.toFixed(3)}, expected -0.4 and 0.4`);
+            if (Math.abs(state.fillShift + state.colorShift) > 0.01 || state.fillShift >= 0) fail(`${label}: bar halves at ${state.fillShift.toFixed(3)} and ${state.colorShift.toFixed(3)} do not cancel`);
             for (const problem of problems) fail(`${label}: ${problem}`);
             await shot(page, `logo-${name}-${item.label}`);
+            await context.close();
+        }
+    },
+
+    // B4: each scenario reaches its end state; the drawn bar, sampled every 50 ms, never moves back; a stall creeps;
+    // after the loader leaves no animation runs and the loader element is gone.
+    async progress({ browser, name, base, fail }) {
+        const scenarios = [
+            { label: "default", query: "?stall=1500", end: "hidden" },
+            { label: "stall", query: "?stall=8000", end: "hidden", creep: true },
+            { label: "wait", query: "?LOADER_WAITS_FOR_GAME=true&hideAfter=3000&stall=500", end: "hidden", holds: true },
+            { label: "fail-download", query: "?fail=download", end: "failed", expectErrors: true },
+            { label: "fail-engine", query: "?fail=engine&stall=500", end: "failed", expectErrors: true },
+            { label: "safety", query: "?LOADER_WAITS_FOR_GAME=true&hideAfter=-1&safety=2000&stall=300", end: "hidden" },
+        ];
+        for (const scenario of scenarios) {
+            const label = `${name} ${scenario.label}`;
+            const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+            await context.addInitScript(() => {
+                window.__samples = [];
+                const timer = setInterval(() => {
+                    const template = window.dreamsTemplate;
+                    if (!template || !document.getElementById("dreams-loader")) {
+                        if (window.__samples.length) clearInterval(timer);
+                        return;
+                    }
+                    window.__samples.push({ time: performance.now(), value: template.view.visible(), state: window.pageLoader && window.pageLoader.state() });
+                }, 50);
+            });
+            const page = await context.newPage();
+            const problems = [];
+            page.on("console", (message) => { if (message.type() === "error") problems.push(`console: ${message.text()}`); });
+            page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
+            await page.goto(base + scenario.query, { waitUntil: "load" });
+
+            if (scenario.holds) {
+                await page.waitForFunction(() => window.unityGameInstance, null, { timeout: 15000 });
+                await page.waitForTimeout(1200);
+                const held = await page.evaluate(() => ({ loader: !!document.getElementById("dreams-loader"), visible: document.documentElement.classList.contains("dreams-game-visible") }));
+                if (!held.loader || held.visible) fail(`${label}: loader did not hold for the game ${JSON.stringify(held)}`);
+            }
+
+            const expected = scenario.end;
+            try {
+                await page.waitForFunction((end) => window.pageLoader && window.pageLoader.state() === end, expected, { timeout: 30000 });
+            } catch (error) {
+                fail(`${label}: state ${await page.evaluate(() => window.pageLoader && window.pageLoader.state())}, expected ${expected}`);
+            }
+            if (expected === "hidden") await page.waitForTimeout(1600);
+            else await page.waitForTimeout(500);
+
+            const result = await page.evaluate(() => ({
+                samples: window.__samples,
+                loader: !!document.getElementById("dreams-loader"),
+                animations: document.getAnimations().length,
+                failed: document.documentElement.classList.contains("dreams-failed"),
+                retry: (() => { const retry = document.getElementById("dreams-retry"); return !!retry && !retry.hidden && getComputedStyle(retry).display !== "none"; })(),
+                bar: (() => { const bar = document.getElementById("dreams-bar"); return !!bar && getComputedStyle(bar).display !== "none"; })(),
+                mark: performance.getEntriesByName("game-ready").length,
+                ytgame: window.ytgameMock ? window.ytgameMock.calls.map((call) => call.name) : null,
+            }));
+
+            // A failed load removes the bar from layout, so samples after the failure carry no position.
+            const drawn = result.samples.filter((sample) => sample.state !== "failed");
+            let backwards = 0;
+            for (let index = 1; index < drawn.length; index++) {
+                if (drawn[index].value < drawn[index - 1].value - 0.002) backwards++;
+            }
+            if (backwards) fail(`${label}: the bar moved back ${backwards} times`);
+
+            if (expected === "hidden") {
+                if (result.loader) fail(`${label}: loader still present`);
+                if (result.animations !== 0) fail(`${label}: ${result.animations} animations still running after hide`);
+                if (result.mark !== 1) fail(`${label}: game-ready mark count ${result.mark}`);
+                const last = result.samples[result.samples.length - 1];
+                if (!last || last.value < 0.99) fail(`${label}: bar ended at ${last && last.value.toFixed(3)}`);
+            } else {
+                if (!result.loader || !result.failed || !result.retry || result.bar) fail(`${label}: failure view wrong ${JSON.stringify({ loader: result.loader, failed: result.failed, retry: result.retry, bar: result.bar })}`);
+            }
+
+            if (scenario.creep) {
+                const downloaded = result.samples.find((sample) => sample.value >= 0.8);
+                const later = downloaded && result.samples.find((sample) => sample.time >= downloaded.time + 5000);
+                if (!downloaded || !later || later.value - downloaded.value < 0.03 || later.value >= 1) fail(`${label}: no creep during the stall (${downloaded && downloaded.value.toFixed(3)} to ${later && later.value.toFixed(3)})`);
+            }
+
+            const unexpected = problems.filter((problem) => !scenario.expectErrors);
+            for (const problem of unexpected) fail(`${label}: ${problem}`);
+            if (scenario.label === "fail-download" || scenario.label === "stall") await shot(page, `progress-${name}-${scenario.label}`);
             await context.close();
         }
     },
