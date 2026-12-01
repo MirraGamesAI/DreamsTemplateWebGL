@@ -9,7 +9,11 @@ import { launchBrowsers } from "../Tools/browsers.mjs";
 const argv = process.argv.slice(2);
 const shotsIndex = argv.indexOf("--shots");
 const shots = shotsIndex >= 0 ? argv[shotsIndex + 1] : null;
-const selected = argv.filter((value, index) => !value.startsWith("--") && index !== shotsIndex + 1);
+const selected = argv.filter((value, index) => !value.startsWith("--") && !(shotsIndex >= 0 && index === shotsIndex + 1));
+if (!selected.length) {
+    console.log("No check named. Checks: shell, background, logo, progress.");
+    process.exit(2);
+}
 if (shots) fs.mkdirSync(shots, { recursive: true });
 
 // Opens a scenario and records console errors, page errors and failed requests until the caller is done.
