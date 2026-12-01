@@ -7,3 +7,5 @@
 *.woff binary
 *.woff2 binary
 *.zip binary
+*.gif binary
+*.mp4 binary

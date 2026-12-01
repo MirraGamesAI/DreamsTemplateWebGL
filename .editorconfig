@@ -10,3 +10,7 @@ indent_size = 4
 
 [*.{json,yml,yaml,meta,asset,unity,prefab,mat}]
 indent_size = 2
+
+# Unity writes "userData: " with a trailing space; keeping it keeps imports from rewriting the file.
+[*.meta]
+trim_trailing_whitespace = false
