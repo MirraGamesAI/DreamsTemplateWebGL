@@ -1,7 +1,7 @@
 ### Dreams Template 1.0.0 Plan
 
-- Status: In progress (1/21 tasks complete | Next: A2)
-- Total Estimate: 18h 55m (Remaining: 18h 35m)
+- Status: In progress (2/21 tasks complete | Next: A3)
+- Total Estimate: 18h 55m (Remaining: 17h 50m)
 - Goal: Replace MirraGamesTemplate and MirraYoutubePlayablesTemplate with one Dreams-branded Unity WebGL template in `UnityTemplate/` that builds unchanged on Unity 2022.3 LTS through 6.7+, boots on every portal of the publishing checklist, adapts to resize and rotation within the same frame, and shows a calm, text-free, progress-driven loading screen. Universal mode ships at most 40 KB of uncompressed template files, makes no request outside the build except the portal SDK script, and leaves zero running animations once the game is shown.
 
 ### Stack
@@ -9,7 +9,7 @@
 - Runtime: browser page processed by the Unity WebGL template preprocessor (`{{{ VAR }}}`, `#if`, `#else`, `#endif`); ES2017 JavaScript, CSS, inline SVG; no dependencies, no build step, no minification.
 - Browser baseline: Chrome and Edge 80+, Firefox 78+, Safari and iOS 15+, Samsung Internet 13+, Yandex Browser; desktop and mobile.
 - Unity editors on this machine: 2022.3.62f3, 6000.0.85f1, 6000.3.27f1, 6000.5.11f1, 6000.6.7f1 under `C:/Program Files/Unity/Hub/Editor/<version>/Editor/Unity.exe`; 6.7 is verified when installed.
-- Verification: Node with `playwright-core` (Chromium, WebKit, Firefox), the tools of `D:/github-mirragames-ai/AgentSkillsWebGL/Plugin/tools/` (`static-checks.mjs`, `verify-build.mjs`, `serve-build.mjs`, usage in its `README.md`), Unity batch-mode builds, the desktop app browser pane for visual review.
+- Verification: Node with `playwright-core` 1.65.1 from `Tests/package.json`, through `Tests/Tools/browsers.mjs`: Chromium as the installed Chrome (`channel: "chrome"`), the playwright-core WebKit build, and the installed Firefox through WebDriver BiDi (`channel: "moz-firefox"`, because the playwright-core Firefox build fails on this Windows 11 machine with a side-by-side error for `mozglue`). Also the tools of `D:/github-mirragames-ai/AgentSkillsWebGL/Plugin/tools/` (`static-checks.mjs`, `verify-build.mjs`, `serve-build.mjs`, usage in its `README.md`), Unity batch-mode builds, the desktop app browser pane for visual review.
 - Reference sources outside this repository, read-only: `D:/github-mirrasdk/MirraGamesTemplate` (commit `dec5194`), `D:/github-mirrasdk/YouTubePlayablesTemplate` (commit `7370051`), `D:/github-mirragames-ai/PublishingChecklistWebGL/Markdown/publishing-checklist.md` (2.0.2), `D:/github-mirragames-ai/AgentSkillsWebGL/Plugin/` (skills and `shared/sdk-gaps.md`), `D:/github-mirrasdk/SDK5-Workflow` (MirraSDK5: `UnityPackage/Editor/Common/YouTubePlayablesBuildProcessor.cs`, `WebFramework/runtime/providers/youtubePlayables.ts`).
 
 ### Locked Decisions and Invariants
@@ -56,11 +56,12 @@
   - Action: `.gitattributes` with `* text=auto eol=lf` and binary rules for `png`, `ttf` and `ico`; `.editorconfig` with UTF-8, LF, final newline and 4-space indent for HTML, CSS and JS; `.gitignore` adds `Tests/Builds/`, `Tests/UnityProject/Library/`, `Temp/`, `Logs/`, `obj/`, `UserSettings/` and `node_modules/`, keeping `.claude/` and `Sources/` ignored.
   - Verify: `git check-ignore Tests/Builds/a Tests/UnityProject/Library/a` prints both paths; `git ls-files --eol` shows `i/lf` for every tracked text file.
 
-- [ ] A2. Extract brand geometry and icon symbols (Depends on: A1 | Est: 45m)
+- [x] A2. Extract brand geometry and icon symbols (Depends on: A1 | Est: 45m)
   - Context: The star flight (Invariant 7) needs the star as its own path, the swoosh start point and a flight curve; the background (Invariant 6) needs the 6 allowed icons as symbols. `Sources/` is gitignored, so geometry is copied.
   - Scope & Entry: `Scope: Tests/Harness/`, `Entry: Sources/Dreams Brand Assets/dreams_icon.svg`, `Sources/Google Material Icons/*.svg`, output `Tests/Harness/brand-geometry.html` (new)
   - Action: Keep the D path of `dreams_icon.svg` unchanged as the D body; trace the star path from the four star tips and inner curves of the same contour; take the swoosh start near (2.6, 81.1) and build the flight keyframes along the swoosh curve; copy the 6 icon paths into `<symbol viewBox="0 0 24 24">` elements; add error (refresh arrow) and rotate (phone with rotation arrow) symbols in the same 24-unit Material style.
   - Verify: the sheet overlays the star path on the unchanged D body at 8x; a Playwright screenshot compare against a solid reference shows no gap or overlap wider than 1 px at 8x, and the source icon and the D body render pixel-identical.
+  - Note: Geometry source of truth is `Tests/Harness/brand-geometry.html` (`dPath`, `starPath`, star center (48.8, 49.6), flight cubic (-6, 108) (10, 84) (26, 62) (48.8, 49.6) in icon units, icon paths). The star path is the D contour from (40.92, 58.34) to (36.41, 53.34) closed by `C37.6 54.45 39.5 56.6 40.9246 58.339Z`. `node Tests/Harness/check-geometry.mjs` passes in Chromium, WebKit and Firefox with 0 wide gap, overlap and spill pixels.
 
 - [ ] A3. Build the fake-Unity harness (Depends on: A1 | Est: 45m)
   - Context: Visual and loader work must iterate in seconds in 3 browser engines without Unity builds; Invariant 16 lets the harness serve `TemplateData/` unchanged.
