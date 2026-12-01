@@ -6,6 +6,8 @@
 //
 // Usage: node Tests/Harness/serve.mjs [--port 8123] [--selftest]
 // Page query: UPPER_CASE keys set template variables (SHOW_LOGO=false, YOUTUBE_PLAYABLES=true, DESKTOP_ASPECT_RATIO=16/9).
+// Like Unity, a custom variable exists only when it is set; an unset one is undefined, not empty. unity=2022 switches
+// the built-in variables from the Unity 6.6 set to the 2022.3 set.
 // Lower-case keys drive the fake engine, read by fake-loader.js: stall, fail (download | engine), hideAfter, safety,
 // speed (bytes per second), size (data bytes).
 import http from "node:http";
@@ -17,7 +19,7 @@ import { zipSingle } from "../Tools/zip.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const templateRoot = path.resolve(here, "../../UnityTemplate");
 
-// Built-in variables as a Unity 6.6 build with WebAssembly and no threads would set them.
+// Built-in variables as Unity passes them for a WebAssembly build without threads: 6.6 by default, 2022.3 on request.
 const builtInVariables = {
     PRODUCT_NAME: "Harness Game",
     COMPANY_NAME: "Dreams",
@@ -34,19 +36,23 @@ const builtInVariables = {
     WORKER_FILENAME: "",
     SYMBOLS_FILENAME: "",
     USE_WASM: true,
-    USE_THREADS: false,
     DEVELOPMENT_PLAYER: false,
     PROGRESSIVE_ASSET_LOADING: false,
     PRIMARY_DATA_FILES: [],
     SECONDARY_DATA_FILES: [],
 };
+// 2022.3 to 6.4 know USE_THREADS and nothing of progressive asset loading.
+const builtInVariables2022 = { ...builtInVariables, UNITY_VERSION: "2022.3.62f3", USE_THREADS: false };
+delete builtInVariables2022.PROGRESSIVE_ASSET_LOADING;
+delete builtInVariables2022.PRIMARY_DATA_FILES;
+delete builtInVariables2022.SECONDARY_DATA_FILES;
 const booleanVariables = new Set(["USE_WASM", "USE_THREADS", "DEVELOPMENT_PLAYER", "PROGRESSIVE_ASSET_LOADING"]);
 
-// Unity treats every unknown upper-case name in a template expression as a custom variable with an empty value.
+// Unity defines only the variables it passes; any other name is a ReferenceError, which stops a Unity build.
 export function evaluate(expression, variables) {
     const scope = new Proxy(variables, {
-        has: (target, key) => typeof key === "string" && (key in target || (/^[A-Z][A-Z0-9_]*$/.test(key) && !(key in globalThis))),
-        get: (target, key) => (key === Symbol.unscopables ? undefined : key in target ? target[key] : ""),
+        has: (target, key) => typeof key === "string" && key in target,
+        get: (target, key) => (key === Symbol.unscopables ? undefined : target[key]),
     });
     // The Function constructor builds a sloppy-mode function, where "with" is allowed.
     return new Function("scope", `with (scope) { return (${expression}); }`)(scope);
@@ -81,7 +87,7 @@ export function preprocess(text, variables) {
 }
 
 function variablesFrom(query) {
-    const variables = { ...builtInVariables };
+    const variables = { ...(query.get("unity") === "2022" ? builtInVariables2022 : builtInVariables) };
     for (const [key, value] of query) {
         if (!/^[A-Z][A-Z0-9_]*$/.test(key)) continue;
         variables[key] = booleanVariables.has(key) ? value === "true" : value;
@@ -191,10 +197,30 @@ function selftest() {
         "F {{{ JSON.stringify(LIST) }}} {{{ MISSING }}}|",
     ].join("\n");
     const expected = ["A", "B n", "D", "F [1,\"a\"] |"].join("\n");
-    const actual = preprocess(fixture, { FLAG: true, NAME: "n", OTHER: "y", LIST: [1, "a"] });
+    const actual = preprocess(fixture, { FLAG: true, NAME: "n", OTHER: "y", LIST: [1, "a"], MISSING_FLAG: "", MISSING: "" });
     if (actual !== expected) {
         console.log(`selftest: fail\n--- expected\n${expected}\n--- actual\n${actual}`);
         process.exit(1);
+    }
+    // Like Unity, an undefined name must stop the build.
+    let threw = false;
+    try {
+        preprocess("#if NOT_DEFINED\n#endif", {});
+    } catch (error) {
+        threw = error instanceof ReferenceError;
+    }
+    if (!threw) {
+        console.log("selftest: fail\nan undefined name did not throw");
+        process.exit(1);
+    }
+    // The template must build with no custom variable registered, on both built-in sets.
+    const page = fs.readFileSync(path.join(templateRoot, "index.html"), "utf8");
+    for (const [label, variables] of [["6.6", builtInVariables], ["2022.3", builtInVariables2022]]) {
+        const html = preprocess(page, { ...variables });
+        if (html.includes("{{{") || /^\s*#(if|else|endif)\b/m.test(html)) {
+            console.log(`selftest: fail\nunresolved directives with ${label} built-ins`);
+            process.exit(1);
+        }
     }
     console.log("selftest: pass");
 }

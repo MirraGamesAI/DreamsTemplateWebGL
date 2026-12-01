@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-#if String(SHOW_LOGO).toLowerCase() == "false"
+#if typeof SHOW_LOGO != "undefined" && String(SHOW_LOGO).toLowerCase() == "false"
 <html lang="en" class="dreams-no-logo">
 #else
 <html lang="en">
@@ -8,10 +8,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
     <!-- A portal SDK loads before any other script. YouTube Playables blocks every outside request except its own. -->
-#if YOUTUBE_PLAYABLES == "true" || YOUTUBE_PLAYABLES == "True" || YOUTUBE_PLAYABLES == "1"
+#if typeof YOUTUBE_PLAYABLES != "undefined" && /^(true|1)$/i.test(String(YOUTUBE_PLAYABLES))
     <script src="https://www.youtube.com/game_api/v1"></script>
 #endif
-#if (CRAZYGAMES_SDK == "true" || CRAZYGAMES_SDK == "True" || CRAZYGAMES_SDK == "1") && !(YOUTUBE_PLAYABLES == "true" || YOUTUBE_PLAYABLES == "True" || YOUTUBE_PLAYABLES == "1")
+#if typeof CRAZYGAMES_SDK != "undefined" && /^(true|1)$/i.test(String(CRAZYGAMES_SDK)) && !(typeof YOUTUBE_PLAYABLES != "undefined" && /^(true|1)$/i.test(String(YOUTUBE_PLAYABLES)))
     <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
 #endif
     <!-- A frame whose site data is blocked throws on the first storage read, which would stop the engine at start.
@@ -38,10 +38,10 @@
             });
         })();
     </script>
-#if YOUTUBE_PLAYABLES == "true" || YOUTUBE_PLAYABLES == "True" || YOUTUBE_PLAYABLES == "1"
+#if typeof YOUTUBE_PLAYABLES != "undefined" && /^(true|1)$/i.test(String(YOUTUBE_PLAYABLES))
     <script src="TemplateData/youtube.js"></script>
 #endif
-#if PAGE_TITLE
+#if typeof PAGE_TITLE != "undefined" && String(PAGE_TITLE).length > 0
     <title>{{{ PAGE_TITLE }}}</title>
 #else
     <title>{{{ PRODUCT_NAME }}}</title>
@@ -105,25 +105,27 @@
         <svg viewBox="0 0 24 24" focusable="false"><use href="#dreams-icon-rotate"/></svg>
     </div>
 
-    <!-- Every template variable is read here, once. TemplateData scripts never depend on the preprocessor. -->
+    <!-- Every template variable is read here, once. TemplateData scripts never depend on the preprocessor. Each reference
+         is guarded with typeof: Unity passes only the variables registered for the project, and an unregistered name
+         would otherwise stop the build with a ReferenceError. -->
     <script>
         window.dreamsTemplateConfig = {
             unity: {
                 loaderUrl: "Build/{{{ LOADER_FILENAME }}}",
-#if PROGRESSIVE_ASSET_LOADING
+#if typeof PROGRESSIVE_ASSET_LOADING != "undefined" && PROGRESSIVE_ASSET_LOADING
                 primaryDataUrls: {{{ JSON.stringify(PRIMARY_DATA_FILES) }}},
                 secondaryDataUrls: {{{ JSON.stringify(SECONDARY_DATA_FILES) }}},
 #else
                 dataUrl: "Build/{{{ DATA_FILENAME }}}",
 #endif
                 frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}",
-#if USE_THREADS
+#if typeof USE_THREADS != "undefined" && USE_THREADS
                 workerUrl: "Build/{{{ WORKER_FILENAME }}}",
 #endif
-#if USE_WASM
+#if typeof USE_WASM == "undefined" || USE_WASM
                 codeUrl: "Build/{{{ CODE_FILENAME }}}",
 #endif
-#if SYMBOLS_FILENAME
+#if typeof SYMBOLS_FILENAME != "undefined" && SYMBOLS_FILENAME
                 symbolsUrl: "Build/{{{ SYMBOLS_FILENAME }}}",
 #endif
                 streamingAssetsUrl: "StreamingAssets",
@@ -131,24 +133,24 @@
                 productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
                 productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}}
             },
-#if DEVELOPMENT_PLAYER
+#if typeof DEVELOPMENT_PLAYER != "undefined" && DEVELOPMENT_PLAYER
             developmentBuild: true,
 #else
             developmentBuild: false,
 #endif
             variables: {
-                youtubePlayables: {{{ JSON.stringify(YOUTUBE_PLAYABLES) }}},
-                showLogo: {{{ JSON.stringify(SHOW_LOGO) }}},
-                loaderWaitsForGame: {{{ JSON.stringify(LOADER_WAITS_FOR_GAME) }}},
-                portraitOnly: {{{ JSON.stringify(PORTRAIT_ONLY) }}},
-                landscapeOnly: {{{ JSON.stringify(LANDSCAPE_ONLY) }}},
-                mobilePortraitAspectRatio: {{{ JSON.stringify(MOBILE_PORTRAIT_ASPECT_RATIO) }}},
-                mobileLandscapeAspectRatio: {{{ JSON.stringify(MOBILE_LANDSCAPE_ASPECT_RATIO) }}},
-                desktopAspectRatio: {{{ JSON.stringify(DESKTOP_ASPECT_RATIO) }}},
-                desktopMaxAspectRatio: {{{ JSON.stringify(DESKTOP_MAX_ASPECT_RATIO) }}},
-                matchWebGLToCanvasSize: {{{ JSON.stringify(MATCH_WEBGL_TO_CANVAS_SIZE) }}},
-                autoSyncPersistentDataPath: {{{ JSON.stringify(AUTO_SYNC_PERSISTENT_DATA_PATH) }}},
-                devicePixelRatio: {{{ JSON.stringify(DEVICE_PIXEL_RATIO) }}}
+                youtubePlayables: {{{ JSON.stringify(typeof YOUTUBE_PLAYABLES == "undefined" ? "" : YOUTUBE_PLAYABLES) }}},
+                showLogo: {{{ JSON.stringify(typeof SHOW_LOGO == "undefined" ? "" : SHOW_LOGO) }}},
+                loaderWaitsForGame: {{{ JSON.stringify(typeof LOADER_WAITS_FOR_GAME == "undefined" ? "" : LOADER_WAITS_FOR_GAME) }}},
+                portraitOnly: {{{ JSON.stringify(typeof PORTRAIT_ONLY == "undefined" ? "" : PORTRAIT_ONLY) }}},
+                landscapeOnly: {{{ JSON.stringify(typeof LANDSCAPE_ONLY == "undefined" ? "" : LANDSCAPE_ONLY) }}},
+                mobilePortraitAspectRatio: {{{ JSON.stringify(typeof MOBILE_PORTRAIT_ASPECT_RATIO == "undefined" ? "" : MOBILE_PORTRAIT_ASPECT_RATIO) }}},
+                mobileLandscapeAspectRatio: {{{ JSON.stringify(typeof MOBILE_LANDSCAPE_ASPECT_RATIO == "undefined" ? "" : MOBILE_LANDSCAPE_ASPECT_RATIO) }}},
+                desktopAspectRatio: {{{ JSON.stringify(typeof DESKTOP_ASPECT_RATIO == "undefined" ? "" : DESKTOP_ASPECT_RATIO) }}},
+                desktopMaxAspectRatio: {{{ JSON.stringify(typeof DESKTOP_MAX_ASPECT_RATIO == "undefined" ? "" : DESKTOP_MAX_ASPECT_RATIO) }}},
+                matchWebGLToCanvasSize: {{{ JSON.stringify(typeof MATCH_WEBGL_TO_CANVAS_SIZE == "undefined" ? "" : MATCH_WEBGL_TO_CANVAS_SIZE) }}},
+                autoSyncPersistentDataPath: {{{ JSON.stringify(typeof AUTO_SYNC_PERSISTENT_DATA_PATH == "undefined" ? "" : AUTO_SYNC_PERSISTENT_DATA_PATH) }}},
+                devicePixelRatio: {{{ JSON.stringify(typeof DEVICE_PIXEL_RATIO == "undefined" ? "" : DEVICE_PIXEL_RATIO) }}}
             }
         };
     </script>
