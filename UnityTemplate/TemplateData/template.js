@@ -619,6 +619,35 @@
         return unityConfig;
     }
 
+    // A failed build file download never reaches the engine's error handling in Unity 2022.3 on Firefox and Safari: the
+    // loader prints "Failed to download file" and waits forever. The page watches the downloads itself: a build file
+    // that fails before the engine runs shows the retry icon. Unity loaders do not retry, so a failure is final.
+    function watchBuildDownloads(unityConfig, isStarted, onFailure) {
+        var nativeFetch = window.fetch;
+        if (typeof nativeFetch !== "function") return;
+        var absolute = function (url) { return new URL(String(url), document.baseURI).href; };
+        var files = {};
+        [unityConfig.dataUrl, unityConfig.codeUrl, unityConfig.frameworkUrl].concat(unityConfig.primaryDataUrls || []).forEach(function (url) {
+            if (url) files[absolute(url)] = true;
+        });
+        window.fetch = function (resource) {
+            var promise = nativeFetch.apply(window, arguments);
+            var url = typeof resource === "string" ? resource : resource && resource.url;
+            if (!url || !files[absolute(url)] || isStarted()) return promise;
+            promise.then(function (response) {
+                if (!response.ok && !isStarted()) {
+                    console.error("[Dreams template] Download failed with HTTP " + response.status + ": " + url);
+                    onFailure();
+                }
+            }, function () {
+                if (isStarted()) return;
+                console.error("[Dreams template] Download failed: " + url);
+                onFailure();
+            });
+            return promise;
+        };
+    }
+
     // Starts the engine and drives the loader. Every failure on the way ends in the loader's failure state.
     function boot() {
         var unity = config.unity || {};
@@ -642,6 +671,12 @@
 
         return Promise.all([prepared, loadScript(unity.loaderUrl)]).then(function () {
             if (typeof window.createUnityInstance !== "function") throw new Error("The Unity loader did not define createUnityInstance: " + unity.loaderUrl);
+            safely("download watch", function () {
+                watchBuildDownloads(unityConfig, function () { return started; }, function () {
+                    loader.fail();
+                    reportError();
+                });
+            });
             return window.createUnityInstance(canvas, unityConfig, function (value) {
                 // Unpacked YouTube files load from memory, so Unity's whole progress is the engine stage.
                 if (youtube) return loader.setStage("engine", value);
