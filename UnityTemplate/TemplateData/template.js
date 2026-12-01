@@ -71,7 +71,7 @@
     // viewport without being rebuilt, and its element is exactly viewport-sized. Progress moves the layers toward the
     // viewer: scale and brightness grow through CSS transitions, never per-frame script.
     function createBackground(host) {
-        var icons = ["code", "gamepad", "joystick", "language", "public", "controller"];
+        var icons = ["code", "gamepad", "joystick", "public", "controller"];
         var random = seededRandom(0x0D12EA35);
         var layers = [
             { name: "far", cells: 12, cell: 52, icon: 18, empty: 0.25, shift: "0 0", opacity: [0.055, 0.075], scale: [1, 1.08] },

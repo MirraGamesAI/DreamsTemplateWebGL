@@ -207,8 +207,9 @@ const checks = {
         async function at(time) {
             await page.evaluate(async (time) => {
                 document.getAnimations().forEach((animation) => animation.pause());
-                const flight = document.querySelector(".dreams-logo-cutout").getAnimations()[0];
-                flight.currentTime = time;
+                for (const cutout of document.querySelectorAll(".dreams-logo-cutout")) {
+                    for (const animation of cutout.getAnimations()) animation.currentTime = time;
+                }
                 await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             }, time);
             return page.screenshot({ clip: { x: region.x, y: region.y, width: region.width, height: region.height } });
@@ -247,6 +248,14 @@ const checks = {
                 return { brightness, differing, total: a.width * a.height };
             }, { first: first.toString("base64"), second: second ? second.toString("base64") : null, points: region.points.map(([x, y]) => [Math.round(x - region.x), Math.round(y - region.y)]) });
         }
+
+        // B7: the trail and the star fly as separate cut-outs, the star with its own spin; one planet icon remains.
+        const parts = await page.evaluate(() => ({
+            names: Array.from(document.querySelectorAll(".dreams-logo-cutout")).map((cutout) => cutout.getAnimations().map((animation) => animation.animationName).join(",")),
+            language: !!document.getElementById("dreams-icon-language"),
+        }));
+        if (JSON.stringify(parts.names) !== JSON.stringify(["dreams-cutout-flight", "dreams-cutout-star"])) fail(`${name}: cut-out animations ${JSON.stringify(parts.names)}`);
+        if (parts.language) fail(`${name}: the language globe is still in the sprite`);
 
         const before = await measure(await at(100));
         const middle = await at(900);

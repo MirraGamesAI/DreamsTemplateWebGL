@@ -1,7 +1,7 @@
 ### Dreams Template 1.0.0 Plan
 
-- Status: In progress (11/25 tasks complete | Next: B7, then D1)
-- Total Estimate: 21h 15m (Remaining: 11h 25m)
+- Status: In progress (12/25 tasks complete | Next: D1)
+- Total Estimate: 21h 15m (Remaining: 10h 55m)
 - Goal: Replace MirraGamesTemplate and MirraYoutubePlayablesTemplate with one Dreams-branded Unity WebGL template in `UnityTemplate/` that builds unchanged on Unity 2022.3 LTS through 6.7+, boots on every portal of the publishing checklist, adapts to resize and rotation within the same frame, and shows a calm, text-free, progress-driven loading screen. Universal mode ships at most 40 KB of uncompressed template files, makes no request outside the build except the portal SDK script, and leaves zero running animations once the game is shown.
 
 ### Stack
@@ -117,11 +117,12 @@
   - Verify: harness `stall=8000`: the idle class appears within 1.5 s after downloads end and disappears within 100 ms of the next applied value; glow and sweep animations exist only while idle and target only the bar's elements; the `progress` check still passes in all 3 engines.
   - Note: `node Tests/Harness/checks.mjs liveness` passes in all 3 engines, and `progress`, `logo`, `shell`, `cutout` and `background` still pass. Bar markup: `#dreams-bar` holds `.dreams-bar-halo > .dreams-bar-glow` (a `blur(7px)` copy of the gradient behind the track, `scaleX` to the filled length from the left, so only blur reaches past the bar; a `box-shadow` glow left a hole and hard clip edges) and `.dreams-bar-track > .dreams-bar-fill > .dreams-bar-color > .dreams-bar-shine > .dreams-bar-sweep` (35% wide white gradient, so light shows only over the filled part). Beat 2.6 s: glow opacity 0, 1 at 35%, 0 at 70%; sweep from -100% to 290% by 60%. `view.noteProgress()` runs on every applied report and once at boot (a download that never reports still turns live), never on the creep; calming lasts 0.4 s. Found and fixed alongside (separate commit): the creep never moved, because Unity's last download report 0.8999999999999999 left the stage at 0.9999999999999999, so the ceiling equaled the bar; stage values above 0.999 now count as 1, and the `progress` check measures the creep from download completion instead of crediting the download's own tail.
 
-- [ ] B7. Spin the star and trim the icon set (Depends on: B6 | Est: 30m)
+- [x] B7. Spin the star and trim the icon set (Depends on: B6 | Est: 30m)
   - Context: Owner requests 2026-12-01 (Invariants 6 and 7): the star spins one full turn as it flies, the trail does not; the `language` globe leaves the background.
   - Scope & Entry: `Scope: UnityTemplate/`, `Entry: index.html` (cut-out groups, sprite), `TemplateData/template.css` (star keyframes), `TemplateData/template.js` (icon list)
   - Action: Split the cut-out into a trail group with the current keyframes and a star group whose keyframes add 360 degrees of turn on the same eased samples; remove `dreams-icon-language` from the sprite and the background list.
   - Verify: `node Tests/Harness/checks.mjs cutout background` passes in all 3 engines (landed logo still matches the brand D); a frame strip shows the star turning while the trail follows the path; the sprite and `template.js` hold no `language` icon.
+  - Note: Passes; landed logo unchanged (0, 6 and 21 differing pixels). The mask holds `.dreams-logo-cutout.dreams-cutout-trail` (`dreams-cutout-flight`) and `.dreams-logo-cutout.dreams-cutout-star` (`dreams-cutout-star`: same translate and scale samples, rotate `-400deg * (1 - eased)`, so 400 degrees clockwise in total, decelerating). `close()` waits on both flights; the `cutout` check seeks both and asserts both animation names and the missing `dreams-icon-language`. Reduced motion still disables both.
 
 ### C. Unity Test Rig (Depends on: B | Est: 2h)
 
