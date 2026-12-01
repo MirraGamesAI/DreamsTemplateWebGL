@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+#if typeof SHOW_LOGO != "undefined" && String(SHOW_LOGO).toLowerCase() == "false"
+<html lang="en" class="dreams-no-logo">
+#else
+<html lang="en">
+#endif
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <!-- A portal SDK loads before any other script. YouTube Playables blocks every outside request except its own. -->
+#if typeof YOUTUBE_PLAYABLES != "undefined" && /^(true|1)$/i.test(String(YOUTUBE_PLAYABLES))
+    <script src="https://www.youtube.com/game_api/v1"></script>
+#endif
+#if typeof CRAZYGAMES_SDK != "undefined" && /^(true|1)$/i.test(String(CRAZYGAMES_SDK)) && !(typeof YOUTUBE_PLAYABLES != "undefined" && /^(true|1)$/i.test(String(YOUTUBE_PLAYABLES)))
+    <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+#endif
+    <!-- A frame whose site data is blocked throws on the first storage read, which would stop the engine at start.
+         Storage then lives in memory for the session. -->
+    <script>
+        (function () {
+            function memoryStorage() {
+                var data = {};
+                return {
+                    getItem: function (key) { return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null; },
+                    setItem: function (key, value) { data[key] = String(value); },
+                    removeItem: function (key) { delete data[key]; },
+                    clear: function () { data = {}; },
+                    key: function (index) { return Object.keys(data)[index] || null; },
+                    get length() { return Object.keys(data).length; }
+                };
+            }
+            ["localStorage", "sessionStorage"].forEach(function (name) {
+                try {
+                    window[name].getItem("dreams-storage-test");
+                } catch (error) {
+                    try { Object.defineProperty(window, name, { value: memoryStorage(), configurable: true }); } catch (defineError) { }
+                }
+            });
+        })();
+    </script>
+#if typeof YOUTUBE_PLAYABLES != "undefined" && /^(true|1)$/i.test(String(YOUTUBE_PLAYABLES))
+    <script src="TemplateData/youtube.js"></script>
+#if !(typeof DEVELOPMENT_PLAYER != "undefined" && DEVELOPMENT_PLAYER)
+    <!-- Release builds keep the console to warnings and errors: every message costs memory and time on YouTube. -->
+    <script>console.log = console.info = console.debug = function () { };</script>
+#endif
+#endif
+#if typeof PAGE_TITLE != "undefined" && String(PAGE_TITLE).length > 0
+    <title>{{{ PAGE_TITLE }}}</title>
+#else
+    <title>{{{ PRODUCT_NAME }}}</title>
+#endif
+    <meta name="theme-color" content="#14141D">
+    <link rel="icon" type="image/svg+xml" href="TemplateData/favicon.svg">
+    <link rel="stylesheet" href="TemplateData/template.css">
+</head>
+<body>
+    <svg id="dreams-sprite" aria-hidden="true" focusable="false">
+        <symbol id="dreams-icon-code" viewBox="0 0 24 24"><path d="M6,17L1,12L6,7L7.4,8.4L3.83,12L7.4,15.6L6,17Zm4.45,3.3l-1.9-0.6l5-16l1.9,0.6l-5,16ZM18,17l-1.4-1.4L20.18,12L16.6,8.4L18,7l5,5l-5,5Z"/></symbol>
+        <symbol id="dreams-icon-gamepad" viewBox="0 0 24 24"><path d="M12,10.5l-3-3V2h6V7.5l-3,3ZM16.5,15l-3-3l3-3H22v6H16.5ZM2,15V9H7.5l3,3l-3,3H2Zm7,7V16.5l3-3l3,3V22H9Z"/></symbol>
+        <symbol id="dreams-icon-joystick" viewBox="0 0 24 24"><path d="M11,8.27V7.85Q9.9,7.52 9.2,6.61T8.5,4.5q0-1.45 1.03-2.48T12,1t2.48,1.02T15.5,4.5q0,1.2-0.7,2.11Q14.1,7.52 13,7.85V8.27l7,4.03q0.48,0.28 0.74,0.74T21,14.05v1.9q0,0.55-0.26,1.01Q20.48,17.43 20,17.7l-7,4.03Q12.53,22 12,22t-1-0.27L4,17.7q-0.47-0.27-0.74-0.74T3,15.95v-1.9q0-0.55 0.26-1.01T4,12.3l7-4.03ZM6.8,13L12,16l5.2-3L13,10.58V14H11V10.58L6.8,13Z"/></symbol>
+        <symbol id="dreams-icon-public" viewBox="0 0 24 24"><path d="M8.1,21.21q-1.82-0.79-3.17-2.14Q3.58,17.73 2.79,15.9T2,12Q2,9.92 2.79,8.1Q3.58,6.27 4.93,4.93Q6.28,3.57 8.1,2.79Q9.93,2 12,2t3.9,0.79t3.17,2.14q1.35,1.35 2.14,3.17Q22,9.92 22,12t-0.79,3.9t-2.14,3.17q-1.35,1.35-3.17,2.14T12,22q-2.07,0-3.9-0.79ZM11,19.95V18q-0.82,0-1.41-0.59T9,16V15L4.2,10.2q-0.08,0.45-0.14,0.9T4,12q0,3.03 1.99,5.3T11,19.95Zm6.9-2.55q1.02-1.13 1.56-2.51T20,12q0-2.45-1.36-4.48Q17.28,5.5 15,4.6V5q0,0.82-0.59,1.41T13,7H11V9q0,0.42-0.29,0.71T10,10H8v2h6q0.43,0 0.71,0.29T15,13v3h1q0.65,0 1.18,0.39T17.9,17.4Z"/></symbol>
+        <symbol id="dreams-icon-controller" viewBox="0 0 24 24"><path d="M4.73,20q-1.5,0-2.56-1.07t-1.11-2.6q0-0.22 0.02-0.45t0.08-0.45l2.1-8.4Q3.6,5.68 4.68,4.84T7.13,4h9.75q1.38,0 2.45,0.84q1.07,0.84 1.42,2.19l2.1,8.4q0.05,0.23 0.09,0.46t0.04,0.46q0,1.52-1.09,2.59T19.28,20q-1.05,0-1.95-0.55q-0.9-0.55-1.35-1.5l-0.7-1.45q-0.13-0.25-0.38-0.38T14.38,16H9.63Q9.35,16 9.1,16.13T8.73,16.5l-0.7,1.45q-0.45,0.95-1.35,1.5T4.73,20Zm9.49-9.29Q14.5,10.43 14.5,10q0-0.43-0.29-0.71T13.5,9T12.79,9.29T12.5,10t0.29,0.71T13.5,11t0.71-0.29Zm2-2Q16.5,8.42 16.5,8q0-0.43-0.29-0.71T15.5,7T14.79,7.29T14.5,8q0,0.42 0.29,0.71T15.5,9t0.71-0.29Zm0,4Q16.5,12.43 16.5,12t-0.29-0.71T15.5,11t-0.71,0.29T14.5,12t0.29,0.71T15.5,13t0.71-0.29Zm2-2Q18.5,10.43 18.5,10q0-0.43-0.29-0.71T17.5,9T16.79,9.29T16.5,10t0.29,0.71T17.5,11t0.71-0.29ZM9.04,12.29q0.21-0.21 0.21-0.54v-1h1q0.33,0 0.54-0.21T11,10q0-0.33-0.21-0.54T10.25,9.25h-1v-1q0-0.32-0.21-0.54Q8.83,7.5 8.5,7.5q-0.32,0-0.54,0.21Q7.75,7.93 7.75,8.25v1h-1q-0.32,0-0.54,0.21T6,10t0.21,0.54t0.54,0.21h1v1q0,0.32 0.21,0.54T8.5,12.5q0.33,0 0.54-0.21Z"/></symbol>
+        <symbol id="dreams-icon-refresh" viewBox="0 0 24 24"><path d="M12,4.5a7.5,7.5,0,1,0,7.07,10h-2.16A5.5,5.5,0,1,1,12,6.5c1.52,0,2.89,0.62,3.89,1.61L13,11h7V4l-2.69,2.69A7.47,7.47,0,0,0,12,4.5Z"/></symbol>
+        <symbol id="dreams-icon-rotate" viewBox="0 0 24 24"><path d="M8,3h6a2,2,0,0,1,2,2v14a2,2,0,0,1-2,2H8a2,2,0,0,1-2-2V5A2,2,0,0,1,8,3Zm0,2v14h6V5H8Zm10.5,0.2A6.5,6.5,0,0,1,22,11h-2a4.5,4.5,0,0,0-2.2-3.9L16.5,9.5V4.5h5l-1.6,1.6Z"/></symbol>
+    </svg>
+
+    <div id="dreams-background" aria-hidden="true"></div>
+
+    <div id="unity-container">
+        <canvas id="unity-canvas" tabindex="-1"></canvas>
+    </div>
+
+    <div id="dreams-loader" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div id="dreams-logo" aria-hidden="true">
+            <div class="dreams-logo-glow"></div>
+            <svg class="dreams-logo-body" viewBox="0 0 100 101" focusable="false">
+                <defs>
+                    <linearGradient id="dreams-logo-fill" x1="0" y1="0" x2="100" y2="101" gradientUnits="userSpaceOnUse">
+                        <stop offset="0" stop-color="#42A5FB"/>
+                        <stop offset="1" stop-color="#DA5FE7"/>
+                    </linearGradient>
+                    <!-- A comet carves the logo: the star and its swoosh trail fly in as one cut-out and land exactly on the brand D. -->
+                    <mask id="dreams-logo-mask" maskUnits="userSpaceOnUse" x="-4" y="-4" width="108" height="109">
+                        <rect x="-4" y="-4" width="108" height="109" fill="#FFFFFF"/>
+                        <g fill="#000000">
+                            <g class="dreams-logo-cutout dreams-cutout-trail"><path d="M44.1657 99.9851C42.0332 99.7525 39.4717 98.845 37.5 98C34 96.5 32.3025 94.2711 29.9354 90.857C26.8833 86.4552 26.3347 81.5575 27.3377 76.3908C28.7064 69.0139 33.4829 63.1706 39.5681 59.0238C39.8867 58.8067 40.583 58.2726 40.9246 58.339L43.5 53.8L36.4108 53.3413C36.4108 53.3413 25 59.5 20.5 62.5C11.5 69 2.61797 81.1029 2.61797 81.1029C2.61797 81.1029 1.82216 82.6448 1 82.5C0.14581 82.3495 0.0130853 82.6713 0.012963 80.5104L-14 80.5104L-14 114L44.1657 114Z"/></g>
+                            <!-- The star spins one extra turn as it flies; the trail only follows the path. -->
+                            <g class="dreams-logo-cutout dreams-cutout-star"><path d="M40.9246 58.339C41.2662 58.4053 42.2545 62.244 42.5707 63.816C43.1902 66.8415 43.5202 69.9189 43.5559 73.0067C43.5914 74.8007 43.4031 75.5502 43.5 77.5C43.5969 79.4498 44.3531 79.0921 45 77.5C45.6469 75.9079 47.5789 71.0351 49.0944 68.0842C49.632 66.9347 50.1996 65.7754 50.8796 64.7023C56.6741 55.5624 64.836 56.2555 74.4292 55.5529C75.4598 55.4774 75.8066 55.5529 77.5 55.5C78.8102 55.4591 79.5959 55.6443 79.5959 54.9784C79.5959 53.4969 69.4971 50.8573 68.155 50.1199C65.1937 48.4931 60.9674 46.6346 58.7972 43.91C54.684 38.7463 54.5011 30.7317 54.1397 24.4307C54.0883 23.5362 54.5 18.5 53.5724 18.4379C52.9979 18.3995 52.2334 22.8086 51.9135 23.6991C50.0332 28.8928 47.922 35.513 43.8042 39.4791C38.4896 44.1809 31.0622 43.7116 24.4617 44.3484C23.2263 44.4676 17.9804 44.5001 17.9933 45.1323C18.0107 45.9851 23.0107 46.9851 23.0107 46.9851C23.0107 46.9851 27.2579 48.4803 29.1562 49.2645C31.3127 50.1556 34.7271 51.7839 36.4108 53.3413C37.6 54.45 39.5 56.6 40.9246 58.339Z"/></g>
+                        </g>
+                    </mask>
+                </defs>
+                <!-- The D closed at the lower left, its bottom-left corner mirroring the top-left one. -->
+                <path fill="url(#dreams-logo-fill)" mask="url(#dreams-logo-mask)" d="M6.7971 0.0398586C10.2661 -0.0429621 14.055 0.0289137 17.544 0.0293111L38.0807 0.0274766L50.6512 0.0264375C55.3283 0.0270795 59.3837 -0.0753075 64.0219 0.750668C75.4325 2.80306 85.5585 9.30759 92.1679 18.8306C96.5994 25.181 99.2506 32.6012 99.8466 40.3214C100.094 43.6883 99.9549 47.5224 99.9796 50.9294C100.012 55.4196 100.102 59.5982 99.295 64.0484C97.2189 75.5201 90.646 85.6875 81.0365 92.2909C74.7543 96.6184 67.4477 99.225 59.8445 99.8505C56.6059 100.092 52.667 99.9673 49.3403 99.9722C49.3403 99.9722 46.1746 100.204 44.1657 99.9851L6.7971 99.9601C4.67815 99.8806 3.23619 99.5239 1.70069 97.9463C-0.218429 95.9746 0.00547131 93.5467 0.0103028 91.0159L0.0129939 67.6094L0.0135748 28.8145L0.0127799 13.5216L0.0103028 8.98407C0.00547131 6.45329 -0.218429 4.02544 1.70069 2.0537C3.23619 0.476097 4.67815 0.119439 6.7971 0.0398586Z"/>
+            </svg>
+            <div class="dreams-star">
+                <svg viewBox="18 18.4 61.6 60.6" focusable="false"><path d="M40.9246 58.339C41.2662 58.4053 42.2545 62.244 42.5707 63.816C43.1902 66.8415 43.5202 69.9189 43.5559 73.0067C43.5914 74.8007 43.4031 75.5502 43.5 77.5C43.5969 79.4498 44.3531 79.0921 45 77.5C45.6469 75.9079 47.5789 71.0351 49.0944 68.0842C49.632 66.9347 50.1996 65.7754 50.8796 64.7023C56.6741 55.5624 64.836 56.2555 74.4292 55.5529C75.4598 55.4774 75.8066 55.5529 77.5 55.5C78.8102 55.4591 79.5959 55.6443 79.5959 54.9784C79.5959 53.4969 69.4971 50.8573 68.155 50.1199C65.1937 48.4931 60.9674 46.6346 58.7972 43.91C54.684 38.7463 54.5011 30.7317 54.1397 24.4307C54.0883 23.5362 54.5 18.5 53.5724 18.4379C52.9979 18.3995 52.2334 22.8086 51.9135 23.6991C50.0332 28.8928 47.922 35.513 43.8042 39.4791C38.4896 44.1809 31.0622 43.7116 24.4617 44.3484C23.2263 44.4676 17.9804 44.5001 17.9933 45.1323C18.0107 45.9851 23.0107 46.9851 23.0107 46.9851C23.0107 46.9851 27.2579 48.4803 29.1562 49.2645C31.3127 50.1556 34.7271 51.7839 36.4108 53.3413C37.6 54.45 39.5 56.6 40.9246 58.339Z"/></svg>
+            </div>
+        </div>
+        <div id="dreams-bar" aria-hidden="true">
+            <div class="dreams-bar-halo"><div class="dreams-bar-glow"></div></div>
+            <div class="dreams-bar-track">
+                <div class="dreams-bar-fill"><div class="dreams-bar-color"><div class="dreams-bar-shine"><div class="dreams-bar-sweep"></div></div></div></div>
+            </div>
+        </div>
+        <button id="dreams-retry" type="button" aria-label="Reload" hidden>
+            <svg viewBox="0 0 24 24" focusable="false"><use href="#dreams-icon-refresh"/></svg>
+        </button>
+    </div>
+
+    <div id="dreams-rotate" aria-hidden="true" hidden>
+        <svg viewBox="0 0 24 24" focusable="false"><use href="#dreams-icon-rotate"/></svg>
+    </div>
+
+    <!-- Every template variable is read here, once. TemplateData scripts never depend on the preprocessor. Each reference
+         is guarded with typeof: Unity passes only the variables registered for the project, and an unregistered name
+         would otherwise stop the build with a ReferenceError. -->
+    <script>
+        window.dreamsTemplateConfig = {
+            unity: {
+                loaderUrl: "Build/{{{ LOADER_FILENAME }}}",
+#if typeof PROGRESSIVE_ASSET_LOADING != "undefined" && PROGRESSIVE_ASSET_LOADING
+                primaryDataUrls: {{{ JSON.stringify(PRIMARY_DATA_FILES) }}},
+                secondaryDataUrls: {{{ JSON.stringify(SECONDARY_DATA_FILES) }}},
+#else
+                dataUrl: "Build/{{{ DATA_FILENAME }}}",
+#endif
+                frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}",
+#if typeof USE_THREADS != "undefined" && USE_THREADS
+                workerUrl: "Build/{{{ WORKER_FILENAME }}}",
+#endif
+#if typeof USE_WASM == "undefined" || USE_WASM
+                codeUrl: "Build/{{{ CODE_FILENAME }}}",
+#endif
+#if typeof SYMBOLS_FILENAME != "undefined" && SYMBOLS_FILENAME
+                symbolsUrl: "Build/{{{ SYMBOLS_FILENAME }}}",
+#endif
+                streamingAssetsUrl: "StreamingAssets",
+                companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+                productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+                productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}}
+            },
+#if typeof DEVELOPMENT_PLAYER != "undefined" && DEVELOPMENT_PLAYER
+            developmentBuild: true,
+#else
+            developmentBuild: false,
+#endif
+            variables: {
+                youtubePlayables: {{{ JSON.stringify(typeof YOUTUBE_PLAYABLES == "undefined" ? "" : YOUTUBE_PLAYABLES) }}},
+                showLogo: {{{ JSON.stringify(typeof SHOW_LOGO == "undefined" ? "" : SHOW_LOGO) }}},
+                loaderWaitsForGame: {{{ JSON.stringify(typeof LOADER_WAITS_FOR_GAME == "undefined" ? "" : LOADER_WAITS_FOR_GAME) }}},
+                portraitOnly: {{{ JSON.stringify(typeof PORTRAIT_ONLY == "undefined" ? "" : PORTRAIT_ONLY) }}},
+                landscapeOnly: {{{ JSON.stringify(typeof LANDSCAPE_ONLY == "undefined" ? "" : LANDSCAPE_ONLY) }}},
+                mobilePortraitAspectRatio: {{{ JSON.stringify(typeof MOBILE_PORTRAIT_ASPECT_RATIO == "undefined" ? "" : MOBILE_PORTRAIT_ASPECT_RATIO) }}},
+                mobileLandscapeAspectRatio: {{{ JSON.stringify(typeof MOBILE_LANDSCAPE_ASPECT_RATIO == "undefined" ? "" : MOBILE_LANDSCAPE_ASPECT_RATIO) }}},
+                desktopAspectRatio: {{{ JSON.stringify(typeof DESKTOP_ASPECT_RATIO == "undefined" ? "" : DESKTOP_ASPECT_RATIO) }}},
+                desktopMaxAspectRatio: {{{ JSON.stringify(typeof DESKTOP_MAX_ASPECT_RATIO == "undefined" ? "" : DESKTOP_MAX_ASPECT_RATIO) }}},
+                matchWebGLToCanvasSize: {{{ JSON.stringify(typeof MATCH_WEBGL_TO_CANVAS_SIZE == "undefined" ? "" : MATCH_WEBGL_TO_CANVAS_SIZE) }}},
+                autoSyncPersistentDataPath: {{{ JSON.stringify(typeof AUTO_SYNC_PERSISTENT_DATA_PATH == "undefined" ? "" : AUTO_SYNC_PERSISTENT_DATA_PATH) }}},
+                devicePixelRatio: {{{ JSON.stringify(typeof DEVICE_PIXEL_RATIO == "undefined" ? "" : DEVICE_PIXEL_RATIO) }}}
+            }
+        };
+    </script>
+    <script src="TemplateData/template.js"></script>
+</body>
+</html>

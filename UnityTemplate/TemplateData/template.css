@@ -1,0 +1,462 @@
+/* Dreams WebGL template. Only transform and opacity animate; nothing here depends on the Unity preprocessor. */
+
+:root {
+    --dreams-obsidian: #14141D;
+    --dreams-iron: #3A3A45;
+    --dreams-blue: #42A5FB;
+    --dreams-violet: #8A63FF;
+    --dreams-pink: #DA5FE7;
+    --dreams-logo-size: clamp(64px, 16vmin, 144px);
+    --dreams-bar-width: calc(var(--dreams-logo-size) * 1.25);
+    --dreams-bar-height: clamp(4px, 0.9vmin, 7px);
+    --dreams-gap: calc(var(--dreams-logo-size) * 0.26);
+    --dreams-safe-top: env(safe-area-inset-top, 0px);
+    --dreams-safe-right: env(safe-area-inset-right, 0px);
+    --dreams-safe-bottom: env(safe-area-inset-bottom, 0px);
+    --dreams-safe-left: env(safe-area-inset-left, 0px);
+}
+
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+/* No page scroll, pull-to-refresh, zoom, selection, callout, tap flash or image drag anywhere. */
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--dreams-obsidian);
+    overscroll-behavior: none;
+    touch-action: none;
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+
+body {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+}
+
+svg, canvas, img {
+    -webkit-user-drag: none;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+#dreams-sprite {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+}
+
+/* Background: brand glows over obsidian, icon layers added by template.js. */
+#dreams-background {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    overflow: hidden;
+    pointer-events: none;
+    background:
+        radial-gradient(ellipse 70% 60% at 18% 12%, rgba(138, 99, 255, 0.20), rgba(138, 99, 255, 0) 70%),
+        radial-gradient(ellipse 70% 60% at 85% 92%, rgba(66, 165, 251, 0.14), rgba(66, 165, 251, 0) 70%),
+        var(--dreams-obsidian);
+}
+
+/* Icon layers: viewport-sized, scaled from the center. Opacity starts at 0 and is set by template.js. */
+.dreams-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    transform-origin: 50% 50%;
+    transition: transform 1.2s cubic-bezier(0.22, 0.61, 0.36, 1), opacity 0.9s ease;
+    will-change: transform, opacity;
+}
+
+/* Game area, inset by the safe area. The canvas stays invisible but laid out until the loader leaves. */
+#unity-container {
+    position: fixed;
+    top: var(--dreams-safe-top);
+    right: var(--dreams-safe-right);
+    bottom: var(--dreams-safe-bottom);
+    left: var(--dreams-safe-left);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 0.5s ease, visibility 0s linear 0.5s;
+}
+
+.dreams-game-visible #unity-container {
+    visibility: visible;
+    opacity: 1;
+    transition: opacity 0.5s ease, visibility 0s linear 0s;
+}
+
+#unity-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    flex: none;
+    background: transparent;
+    outline: none;
+    touch-action: none;
+}
+
+/* Loader: logo above the bar, centered on the whole viewport. */
+#dreams-loader {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--dreams-gap);
+    transition: opacity 0.4s ease;
+}
+
+#dreams-logo {
+    position: relative;
+    width: var(--dreams-logo-size);
+    height: calc(var(--dreams-logo-size) * 1.01);
+    flex: none;
+}
+
+.dreams-no-logo #dreams-logo {
+    display: none;
+}
+
+.dreams-logo-body {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+/* A soft light behind the D that breathes slowly. It never changes the logo itself. */
+.dreams-logo-glow {
+    position: absolute;
+    top: -40%;
+    left: -40%;
+    width: 180%;
+    height: 180%;
+    background: radial-gradient(closest-side, rgba(138, 99, 255, 0.30), rgba(66, 165, 251, 0.10) 55%, rgba(66, 165, 251, 0) 100%);
+    opacity: 0.5;
+    pointer-events: none;
+    animation: dreams-glow 3.6s ease-in-out 1.8s infinite alternate;
+}
+
+@keyframes dreams-glow {
+    from { opacity: 0.5; }
+    to { opacity: 1; }
+}
+
+/* A comet carves the logo. The logo starts as a solid D, masked by one cut-out made of the star and its swoosh trail.
+   The cut-out starts small outside the lower left, rises along the swoosh, turns and grows, and lands in place, which
+   leaves exactly the brand icon. Units are the icon's user units; the cut-out turns around the star center
+   (48.8, 49.6). A 0.25 s hold comes first, then 10 ease-out samples of the flight curve over 1.5 s. */
+.dreams-logo-cutout {
+    transform-box: view-box;
+    transform-origin: 48.8px 49.6px;
+    animation: dreams-cutout-flight 1.75s linear both;
+}
+
+@keyframes dreams-cutout-flight {
+    0% { transform: translate(-54.8px, 58.4px) rotate(-40deg) scale(0.28); }
+    14.29% { transform: translate(-54.8px, 58.4px) rotate(-40deg) scale(0.28); }
+    21.14% { transform: translate(-44.1px, 42.84px) rotate(-31.15deg) scale(0.439); }
+    28% { transform: translate(-34.79px, 30.58px) rotate(-23.71deg) scale(0.573); }
+    35.71% { transform: translate(-25.74px, 20.25px) rotate(-16.88deg) scale(0.696); }
+    44.29% { transform: translate(-17.39px, 12.23px) rotate(-10.98deg) scale(0.802); }
+    54.57% { transform: translate(-9.75px, 6.15px) rotate(-5.96deg) scale(0.893); }
+    65.71% { transform: translate(-4.3px, 2.5px) rotate(-2.56deg) scale(0.954); }
+    78.57% { transform: translate(-1.06px, 0.59px) rotate(-0.63deg) scale(0.989); }
+    89.71% { transform: translate(-0.12px, 0.06px) rotate(-0.07deg) scale(0.999); }
+    100% { transform: translate(0px, 0px) rotate(0deg) scale(1); }
+}
+
+/* The star rides the same path and scale, and spins an extra half turn clockwise, slowing into place. Every keyframe
+   keeps the same function list, so the angle interpolates numerically across the whole 220 degrees. */
+.dreams-cutout-star {
+    animation-name: dreams-cutout-star;
+}
+
+@keyframes dreams-cutout-star {
+    0% { transform: translate(-54.8px, 58.4px) rotate(-220deg) scale(0.28); }
+    14.29% { transform: translate(-54.8px, 58.4px) rotate(-220deg) scale(0.28); }
+    21.14% { transform: translate(-44.1px, 42.84px) rotate(-171.31deg) scale(0.439); }
+    28% { transform: translate(-34.79px, 30.58px) rotate(-130.39deg) scale(0.573); }
+    35.71% { transform: translate(-25.74px, 20.25px) rotate(-92.81deg) scale(0.696); }
+    44.29% { transform: translate(-17.39px, 12.23px) rotate(-60.42deg) scale(0.802); }
+    54.57% { transform: translate(-9.75px, 6.15px) rotate(-32.75deg) scale(0.893); }
+    65.71% { transform: translate(-4.3px, 2.5px) rotate(-14.08deg) scale(0.954); }
+    78.57% { transform: translate(-1.06px, 0.59px) rotate(-3.44deg) scale(0.989); }
+    89.71% { transform: translate(-0.12px, 0.06px) rotate(-0.38deg) scale(0.999); }
+    100% { transform: translate(0px, 0px) rotate(0deg) scale(1); }
+}
+
+/* A light in the star's shape over its slot, shown only for the twinkle when loading completes. The slot is x 18 to
+   79.6 and y 18.4 to 79 of the 100 x 101 icon. */
+.dreams-star {
+    position: absolute;
+    top: 18.2178%;
+    left: 18%;
+    width: 61.6%;
+    height: 60%;
+    opacity: 0;
+    transform-origin: 50% 51.485%;
+    pointer-events: none;
+}
+
+.dreams-star svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    fill: #FFFFFF;
+    filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.9)) drop-shadow(0 0 8px rgba(178, 140, 255, 0.85));
+}
+
+/* At 100% the star lights up once in its slot before the loader fades. */
+.dreams-finishing .dreams-star {
+    animation: dreams-star-twinkle 0.7s ease-out both;
+}
+
+@keyframes dreams-star-twinkle {
+    0% { transform: scale(1); opacity: 0; }
+    40% { transform: scale(1.07); opacity: 0.95; }
+    100% { transform: scale(1); opacity: 0; }
+}
+
+#dreams-bar {
+    position: relative;
+    width: var(--dreams-bar-width);
+    height: var(--dreams-bar-height);
+    flex: none;
+}
+
+.dreams-bar-track {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    overflow: hidden;
+    border-radius: var(--dreams-bar-height);
+    background: rgba(255, 255, 255, 0.08);
+}
+
+/* The fill slides in from the left while its color slides the opposite way, so the gradient stays fixed under a
+   rounded leading edge. template.js sets both transforms and durations together. */
+.dreams-bar-fill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    border-radius: var(--dreams-bar-height);
+    transform: translateX(-100%);
+    transition: transform 0.6s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.dreams-bar-color {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, var(--dreams-blue), var(--dreams-violet) 55%, var(--dreams-pink));
+    transform: translateX(100%);
+    transition: transform 0.6s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+/* Liveness while the bar is still: one 2.6 s beat in which a soft glow around the filled part swells while a gentle
+   light glides along it. The halo leaves room for the glow outside the bar and moves with the fill; the shine sits in
+   the gradient layer, so the light shows only over the filled part. template.js adds dreams-bar-live after 1 s without
+   a progress report and swaps it for dreams-bar-calming when progress moves, which fades both out. */
+/* The glow is a blurred copy of the bar gradient behind the track, scaled from the bar's start to the filled length,
+   so only its blur ever reaches past the bar and nothing needs clipping. */
+.dreams-bar-halo {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    pointer-events: none;
+}
+
+.dreams-bar-glow {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    border-radius: var(--dreams-bar-height);
+    background: linear-gradient(90deg, var(--dreams-blue), var(--dreams-violet) 55%, var(--dreams-pink));
+    filter: blur(7px);
+    opacity: 0;
+    transform-origin: 0 50%;
+    transform: scaleX(0);
+    transition: transform 0.6s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.dreams-bar-shine {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    overflow: hidden;
+}
+
+.dreams-bar-sweep {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 35%;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.55) 50%, rgba(255, 255, 255, 0));
+    transform: translateX(-100%);
+}
+
+.dreams-bar-halo, .dreams-bar-shine {
+    opacity: 0;
+    transition: opacity 0.35s ease;
+}
+
+.dreams-bar-live .dreams-bar-halo, .dreams-bar-live .dreams-bar-shine {
+    opacity: 1;
+}
+
+.dreams-bar-live .dreams-bar-glow, .dreams-bar-calming .dreams-bar-glow {
+    animation: dreams-bar-glow 2.6s ease-in-out infinite;
+}
+
+.dreams-bar-live .dreams-bar-sweep, .dreams-bar-calming .dreams-bar-sweep {
+    animation: dreams-bar-sweep 2.6s ease-in-out infinite;
+}
+
+@keyframes dreams-bar-glow {
+    0% { opacity: 0; }
+    35% { opacity: 1; }
+    70% { opacity: 0; }
+    100% { opacity: 0; }
+}
+
+@keyframes dreams-bar-sweep {
+    0% { transform: translateX(-100%); }
+    60% { transform: translateX(290%); }
+    100% { transform: translateX(290%); }
+}
+
+.dreams-failed #dreams-bar {
+    display: none;
+}
+
+.dreams-failed .dreams-logo-glow {
+    animation: none;
+    opacity: 0.35;
+}
+
+.dreams-loader-leaving #dreams-loader {
+    opacity: 0;
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dreams-logo-glow {
+        animation: none;
+        opacity: 0.75;
+    }
+
+    .dreams-logo-cutout {
+        animation: none;
+    }
+
+    .dreams-bar-sweep {
+        display: none;
+    }
+
+    .dreams-bar-live .dreams-bar-glow, .dreams-bar-calming .dreams-bar-glow {
+        animation-duration: 4s;
+    }
+
+    .dreams-finishing .dreams-star {
+        animation: dreams-star-glimmer 0.7s ease both;
+    }
+}
+
+@keyframes dreams-star-glimmer {
+    0% { opacity: 0; }
+    40% { opacity: 0.9; }
+    100% { opacity: 0; }
+}
+
+#dreams-retry {
+    width: calc(var(--dreams-logo-size) * 0.42);
+    height: calc(var(--dreams-logo-size) * 0.42);
+    min-width: 44px;
+    min-height: 44px;
+    flex: none;
+    border: none;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    color: #FFFFFF;
+    cursor: pointer;
+    outline: none;
+}
+
+#dreams-retry svg {
+    display: block;
+    width: 60%;
+    height: 60%;
+    margin: auto;
+    fill: currentColor;
+}
+
+/* Rotate hint for single-orientation games on phones held the other way. */
+#dreams-rotate {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(20, 20, 29, 0.88);
+}
+
+#dreams-rotate svg {
+    width: clamp(56px, 18vmin, 96px);
+    height: clamp(56px, 18vmin, 96px);
+    fill: #FFFFFF;
+}
+
+/* The icon shows the phone as it is held now: upright when the game wants landscape, on its side when it wants portrait. */
+.dreams-rotate-to-portrait #dreams-rotate svg {
+    transform: rotate(90deg);
+}

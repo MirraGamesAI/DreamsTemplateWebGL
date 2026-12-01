@@ -1,0 +1,13 @@
+{
+  "name": "dreams-template-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Harness, build matrix and browser checks for the Dreams WebGL template.",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "playwright-core": "1.65.1"
+  }
+}
