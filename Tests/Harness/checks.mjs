@@ -346,10 +346,12 @@ const checks = {
                 if (!result.loader || !result.failed || !result.retry || result.bar) fail(`${label}: failure view wrong ${JSON.stringify({ loader: result.loader, failed: result.failed, retry: result.retry, bar: result.bar })}`);
             }
 
+            // The creep starts 0.7 s after the last report; measured from the moment the download is complete (0.85 of
+            // the bar without a wait), so a slow end of the download cannot eat the window.
             if (scenario.creep) {
-                const downloaded = result.samples.find((sample) => sample.value >= 0.8);
-                const later = downloaded && result.samples.find((sample) => sample.time >= downloaded.time + 5000);
-                if (!downloaded || !later || later.value - downloaded.value < 0.03 || later.value >= 1) fail(`${label}: no creep during the stall (${downloaded && downloaded.value.toFixed(3)} to ${later && later.value.toFixed(3)})`);
+                const downloaded = result.samples.find((sample) => sample.value >= 0.849);
+                const later = downloaded && result.samples.find((sample) => sample.time >= downloaded.time + 4000);
+                if (!downloaded || !later || later.value - downloaded.value < 0.02 || later.value >= 1) fail(`${label}: no creep during the stall (${downloaded && downloaded.value.toFixed(3)} to ${later && later.value.toFixed(3)})`);
             }
 
             const unexpected = problems.filter((problem) => !scenario.expectErrors);

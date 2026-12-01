@@ -309,7 +309,11 @@
             setStage: function (stage, value) {
                 if (!(stage in progress) || state === "closing" || state === "hidden" || state === "failed") return;
                 var number = Number(value);
-                progress[stage] = Math.max(progress[stage], Math.min(1, isFinite(number) ? number : 0));
+                if (!isFinite(number)) number = 0;
+                // Unity reports the end of the download as 0.8999999999999999 of 0.9: a stage that close counts as done,
+                // or the creep would aim at the bar's own position and never move.
+                if (number > 0.999) number = 1;
+                progress[stage] = Math.max(progress[stage], Math.min(1, number));
                 render();
             },
             setContentProgress: function (value) {
