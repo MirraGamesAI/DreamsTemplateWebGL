@@ -1,7 +1,7 @@
 ### Dreams Template 1.1.0 Plan
 
-- Status: In progress (8/11 tasks complete | Next: E1)
-- Total Estimate: 9h 30m (Remaining: 1h 30m)
+- Status: Complete (11/11 tasks complete)
+- Total Estimate: 9h 30m (Remaining: 0m)
 - Goal: A calmer, more immersive loading screen. The Material icon field gives way to a static, barely visible dot grid, and a project can add an optional parallax pair of images, a background and a foreground, that sit behind the dark overlay and drift with progress. Without images the template stays the quick, simple page of 1.0.0, with no extra request and no console line. Verified on the real game soccer-dash, built with and without Decompression Fallback.
 
 ### Stack
@@ -98,11 +98,13 @@
 
 ### E. Release (Depends on: D | Est: 1h 30m)
 
-- [ ] E1. Run the matrix and the checks (Depends on: D1 | Est: 45m)
+- [x] E1. Run the matrix and the checks (Depends on: D1 | Est: 45m)
   - Verify: every harness check in 3 engines; `build-matrix.mjs` and `smoke-build.mjs` on 2022.3.62f3 and 6000.6.7f1; `size-budget.mjs`.
+  - Note: 16 builds succeeded (progressive scenarios exist only on 6000.6); smoke 48 of 48; harness 36 of 36; `browser-checks.mjs layout youtube stress` 18 of 18; universal 64.9 KB, 19.2 KB gzip.
 
-- [ ] E2. Re-record the preview and write the changelog (Depends on: E1 | Est: 30m)
+- [x] E2. Re-record the preview and write the changelog (Depends on: E1 | Est: 30m)
   - Verify: the preview shows the dots; `CHANGELOG.md` and `DreamsTemplateWebGL-1.1.0.md` pass the Markdown check.
 
-- [ ] E3. Pull request and release v1.1.0, when the owner asks (Depends on: E2 | Est: 15m)
+- [x] E3. Pull request and release v1.1.0, when the owner asks (Depends on: E2 | Est: 15m)
   - Verify: release `v1.1.0` on tag `1.1.0` is Latest.
+  - Note: The owner asked on 2026-12-02 ("wrap it up into a 1.1.0"), which authorizes the pull request, squash merge, tag and release end to end. The README shows two recordings: the plain template and Soccer Dash with its scene.
