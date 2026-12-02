@@ -35,6 +35,18 @@ Set `YOUTUBE_PLAYABLES` to `true`. The template then:
 
 The zips come from a build step that replaces `Build/<name>.data` and `Build/<name>.wasm` with single-file zip archives named `<file>.zip`, such as the MirraSDK YouTube Playables build processor. With Unity 6.6 progressive asset loading, every listed data file is zipped the same way.
 
+SDKs and games read the pause state from `window.playablesLifecycle` instead of subscribing to `ytgame.system` themselves, so one owner holds the state from the first byte, including a preroll that starts before the game code loads. Contract version 2:
+
+| Member | Behavior |
+| --- | --- |
+| `contractVersion` | `2`. Older templates have no field; treat them as version 1. |
+| `isPaused()` | Current YouTube pause state. |
+| `isAudioEnabled()` | Current YouTube audio state. |
+| `addPauseListener(listener)` | Calls `listener(isPaused)` at once with the current state and again on every change; returns a function that removes it. A throwing listener never stops the others. |
+| `history()` | The last 50 host events (`pause`, `resume`, `audio`) with `performance.now()` times and whether each one changed the state, for QA logs. |
+
+Resume the game only when `addPauseListener` reports `false`, never from page visibility or focus.
+
 ### CrazyGames
 
 Set `CRAZYGAMES_SDK` to `true` to load the CrazyGames SDK v3 as the first script. The game starts even when an ad blocker stops the SDK.
