@@ -1,7 +1,7 @@
 ### Dreams Template 1.1.0 Plan
 
-- Status: In progress (4/11 tasks complete | Next: A3 and B3, one review)
-- Total Estimate: 9h 30m (Remaining: 5h 30m)
+- Status: In progress (7/11 tasks complete | Next: D1)
+- Total Estimate: 9h 30m (Remaining: 3h 30m)
 - Goal: A calmer, more immersive loading screen. The Material icon field gives way to a static, barely visible dot grid, and a project can add an optional parallax pair of images, a background and a foreground, that sit behind the dark overlay and drift with progress. Without images the template stays the quick, simple page of 1.0.0, with no extra request and no console line. Verified on the real game soccer-dash, built with and without Decompression Fallback.
 
 ### Stack
@@ -47,11 +47,12 @@
   - Verify: `checks.mjs background` (rewritten): the dot layer covers the viewport at 6 sizes, runs no animation or transition, sits under the loader; the template asks for no icon; size budget passes.
   - Note: Done. Three CSS layers on `.dreams-dots` (dot radius 0.8, 1.3 and 1.8 px on a 14 px grid, white at 7 to 7.5% alpha, masks fading each larger step in further down) over `.dreams-veil` (glows plus obsidian at 55%) over a plain obsidian base. Sprite down to the refresh and rotate icons. `checks.mjs background` rewritten and passing in 3 engines: veil and dots cover 6 sizes, no animation or transition, dots measurably visible in both lower corners, no icon symbol, no image request. Universal files 64.3 KB, 19.0 KB gzip.
 
-- [ ] A3. Review the dots with the owner (Depends on: A2 | Est: 30m)
+- [x] A3. Review the dots with the owner (Depends on: A2 | Est: 30m)
   - Context: Invariant 1, final values.
   - Scope & Entry: `Scope: UnityTemplate/TemplateData/template.css`
   - Action: Show the harness in the browser pane at desktop and phone sizes; tune size, spacing, opacity and fade.
   - Verify: the owner approves.
+  - Note: Approved 2026-12-02 after two rounds: dots halved twice (now 2.5 to 2.4% white), so the logo and bar lead.
 
 ### B. Parallax (Depends on: A | Est: 3h)
 
@@ -69,18 +70,20 @@
   - Verify: without variables no image request; with images each covers the viewport at 6 aspect ratios with its natural ratio kept; scales follow progress and never leave the overscan; fade-in starts only after decode; images are gone after hide with 0 animations; a missing file gives one warning and the page still loads; 0 console errors in the other cases.
   - Note: Done. Fixtures from `node Tests/Tools/render-fixtures.mjs --ffmpeg <path>` (flat test art, 2 to 5 KiB each). `checks.mjs parallax` passes in 3 engines: order under the veil, fade-in only after decode, cover with `object-fit: cover` and the transformed box covering the viewport at 1280x720, 390x844, 2560x1080, 800x800 and 844x390 at progress 0 and 1, scales growing with the foreground moving more, at least 4% overscan, images gone and 0 animations after hide, one warning for a missing file, no image request without variables. Reduced motion is checked where emulated (not in Playwright Firefox). A mutation without overscan or removal fails it.
 
-- [ ] B3. Review the motion with the owner (Depends on: B2 | Est: 30m)
+- [x] B3. Review the motion with the owner (Depends on: B2 | Est: 30m)
   - Context: Invariant 7, final values.
   - Action: Show a slowed load with the fixtures; tune scales and veil opacity.
   - Verify: the owner approves.
+  - Note: Approved 2026-12-02 after two rounds: the veil went from 55% to 66% to 75%, so the images show at about a quarter of their brightness, like a dimmed trailer behind the loader.
 
 ### C. Docs (Depends on: B | Est: 1h)
 
-- [ ] C1. Write the parallax guide and the agent prompt (Depends on: B3 | Est: 1h)
+- [x] C1. Write the parallax guide and the agent prompt (Depends on: B3 | Est: 1h)
   - Context: Owner request: a prompt that makes an agent create the two images for a selected project.
   - Scope & Entry: `Entry: Documentation/PARALLAX.md` (new), `Documentation/VARIABLES.md`, `Documentation/USAGE.md`, `README.md`
   - Action: Image spec, file placement, variables, the agent prompt, the corrected value rule.
   - Verify: Markdown and text checks pass; every variable of `index.html` appears in `VARIABLES.md`.
+  - Note: Done. `Documentation/PARALLAX.md` holds the behavior, the image spec, install, ffmpeg commands and the agent prompt (render from the game's own scenes in batch mode, transparent foreground, WebP at most 50 KiB, variables set through `templateCustomKeys`). 31 variables match both ways. `serve-folder.mjs` now sends `Content-Encoding` for `.br` and `.gz`, and `smoke-build.mjs` accepts a real game without the test probe (at least 20 animation frames in 1 s after the loader).
 
 ### D. Real Game (Depends on: C | Est: 2h)
 
