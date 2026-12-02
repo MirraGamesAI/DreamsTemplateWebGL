@@ -25,7 +25,7 @@ Detailed about variables - see [VARIABLES.md](Documentation/VARIABLES.md). Detai
 
 ### Performance
 
-The page a universal build requests from the template is 63 KB, or 19 KB with gzip: `index.html` with inline icons, one stylesheet, one script and the favicon. YouTube mode adds 7 KB gzip, and a 3 KB decoder only on browsers without `deflate-raw`. Animations use only `transform` and `opacity`, with no per-frame script; the first paint takes about 0.35 s, no long task comes from the template, and no animation runs after the loader leaves.
+The page a universal build requests from the template is 65 KB, or 19 KB with gzip: `index.html` with inline icons, one stylesheet, one script and the favicon. YouTube mode adds 7 KB gzip, and a 3 KB decoder only on browsers without `deflate-raw`. Animations use only `transform` and `opacity`, with no per-frame script; the first paint takes about 0.35 s, no long task comes from the template, and no animation runs after the loader leaves.
 
 Measured on Windows 11 with local builds: 1.7 to 3.5 s from opening the page to a running scene, in Chrome, Firefox and WebKit, on Unity 2022.3 to 6.6.
 
