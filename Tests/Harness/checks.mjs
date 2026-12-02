@@ -1,6 +1,6 @@
 // Harness checks of the loading experience, in Chromium, WebKit and Firefox.
 // Usage: node Tests/Harness/checks.mjs <check ...> [--shots <folder>]
-// Checks: shell (B1), background (B2), logo (B3), cutout (comet intro), progress (B4), liveness (B6), boot (D1), guards (D2), layout (D3), youtube (E1, E2), resilience (F4).
+// Checks: shell (B1), background (dots, 1.1.0), logo (B3), cutout (comet intro), progress (B4), liveness (B6), boot (D1), guards (D2), layout (D3), youtube (E1, E2), resilience (F4), parallax (1.1.0).
 import path from "node:path";
 import fs from "node:fs";
 import { startServer } from "./serve.mjs";
@@ -12,7 +12,7 @@ const shotsIndex = argv.indexOf("--shots");
 const shots = shotsIndex >= 0 ? argv[shotsIndex + 1] : null;
 const selected = argv.filter((value, index) => !value.startsWith("--") && !(shotsIndex >= 0 && index === shotsIndex + 1));
 if (!selected.length) {
-    console.log("No check named. Checks: shell, background, logo, cutout, progress, liveness, boot, guards, layout, youtube, resilience.");
+    console.log("No check named. Checks: shell, background, logo, cutout, progress, liveness, boot, guards, layout, youtube, resilience, parallax.");
     process.exit(2);
 }
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -94,9 +94,13 @@ const checks = {
 
     // B2: the icon pattern reaches all four corners at every size and after swaps, the layers cover the viewport, and
     // the background runs at most one transform and one opacity transition per layer.
+    // 1.1.0: the veil and the static dot grid cover the viewport at every size, nothing in the background moves, the
+    // dots are visible in the lower corners, and no Material icon or image is left without parallax variables.
     async background({ browser, name, base, fail }) {
         const sizes = [[1280, 720], [360, 640], [2560, 1080], [640, 360], [720, 1280], [360, 640]];
         const { context, page, problems } = await open(browser, base + "?hideAfter=-1&stall=600000", { width: sizes[0][0], height: sizes[0][1] });
+        const requests = [];
+        page.on("request", (request) => requests.push(request.url()));
         await page.waitForTimeout(1000);
         let step = 0;
         for (const [width, height] of sizes) {
@@ -105,30 +109,34 @@ const checks = {
             await page.evaluate((progress) => window.dreamsTemplate.background.setProgress(progress), [0, 0.5, 1][step++ % 3]);
             await page.waitForTimeout(250);
             const state = await page.evaluate(() => {
-                const layers = Array.from(document.querySelectorAll(".dreams-layer"));
-                const animations = document.getAnimations().filter((animation) => animation.effect && animation.effect.target && animation.effect.target.closest && animation.effect.target.closest("#dreams-background"));
+                const parts = Array.from(document.querySelectorAll("#dreams-background .dreams-veil, #dreams-background .dreams-dots"));
+                const dots = getComputedStyle(document.querySelector(".dreams-dots"));
                 return {
-                    layers: layers.length,
-                    covers: layers.every((layer) => {
-                        const rect = layer.getBoundingClientRect();
+                    parts: parts.length,
+                    covers: parts.every((part) => {
+                        const rect = part.getBoundingClientRect();
                         return rect.left <= 0.5 && rect.top <= 0.5 && rect.right >= innerWidth - 0.5 && rect.bottom >= innerHeight - 0.5;
                     }),
-                    animations: animations.length,
-                    strayAnimations: animations.filter((animation) => !animation.effect.target.classList.contains("dreams-layer")).length,
+                    moving: document.getAnimations().filter((animation) => animation.effect && animation.effect.target && animation.effect.target.closest && animation.effect.target.closest("#dreams-background")).length,
+                    transition: dots.transitionDuration,
+                    animation: dots.animationName,
+                    images: document.querySelectorAll("#dreams-background img").length,
+                    icons: Array.from(document.querySelectorAll("symbol")).map((symbol) => symbol.id).filter((id) => !/refresh|rotate/.test(id)),
                 };
             });
-            if (state.layers !== 2) fail(`${label}: ${state.layers} layers`);
-            if (!state.covers) fail(`${label}: a layer does not cover the viewport`);
-            if (state.animations > 4 || state.strayAnimations > 0) fail(`${label}: ${state.animations} background animations, ${state.strayAnimations} not on a layer`);
-            await page.waitForTimeout(1300);
+            if (state.parts !== 2 || !state.covers) fail(`${label}: veil and dots do not cover the viewport ${JSON.stringify(state)}`);
+            if (state.moving || state.transition !== "0s" || state.animation !== "none") fail(`${label}: the background moves ${JSON.stringify(state)}`);
+            if (state.images || state.icons.length) fail(`${label}: images ${state.images}, icons ${state.icons.join(", ")}`);
             const visible = await page.screenshot();
-            await page.addStyleTag({ content: ".dreams-layer { visibility: hidden !important; }" });
+            await page.addStyleTag({ content: ".dreams-dots, .dreams-dots::before, .dreams-dots::after { visibility: hidden !important; }" });
             const hidden = await page.screenshot();
             await page.evaluate(() => document.head.lastElementChild.remove());
             const corners = await cornerDifferences(page, visible, hidden, 100);
-            if (corners.some((count) => count < 20)) fail(`${label}: pattern missing in a corner ${JSON.stringify(corners)}`);
+            if (corners[2] < 40 || corners[3] < 40) fail(`${label}: dots missing in a lower corner ${JSON.stringify(corners)}`);
             if (step === 1 || step === 3) await shot(page, `background-${name}-${width}x${height}`);
         }
+        const images = requests.filter((url) => /\.(webp|png|jpe?g|gif|avif)(\?|$)/i.test(url) && !/favicon/.test(url));
+        if (images.length) fail(`${name}: image requests without parallax variables ${images.join(", ")}`);
         for (const problem of problems) fail(`${name}: ${problem}`);
         await context.close();
     },
@@ -250,13 +258,11 @@ const checks = {
             }, { first: first.toString("base64"), second: second ? second.toString("base64") : null, points: region.points.map(([x, y]) => [Math.round(x - region.x), Math.round(y - region.y)]) });
         }
 
-        // B7: the trail and the star fly as separate cut-outs, the star with its own spin; one planet icon remains.
+        // B7: the trail and the star fly as separate cut-outs, the star with its own spin.
         const parts = await page.evaluate(() => ({
             names: Array.from(document.querySelectorAll(".dreams-logo-cutout")).map((cutout) => cutout.getAnimations().map((animation) => animation.animationName).join(",")),
-            language: !!document.getElementById("dreams-icon-language"),
         }));
         if (JSON.stringify(parts.names) !== JSON.stringify(["dreams-cutout-flight", "dreams-cutout-star"])) fail(`${name}: cut-out animations ${JSON.stringify(parts.names)}`);
-        if (parts.language) fail(`${name}: the language globe is still in the sprite`);
 
         const before = await measure(await at(100));
         const middle = await at(900);
@@ -948,6 +954,120 @@ const checks = {
             await page.evaluate(() => { window.__beforeReload = true; });
             await Promise.all([page.waitForEvent("load", { timeout: 10000 }), page.mouse.click(retry.x, retry.y)]).catch(() => fail(`${label}: a tap did not reload the page`));
             if (await page.evaluate(() => window.__beforeReload === true)) fail(`${label}: the page was not reloaded`);
+            await context.close();
+        }
+    },
+
+    // 1.1.0 parallax: images appear only with their variables, fade in only once decoded, cover the viewport at every
+    // ratio without an edge showing, push in with progress (the foreground more), keep their order under the veil, and
+    // are gone with 0 animations after the loader leaves. A missing file warns once and the page still loads.
+    async parallax({ browser, name, base, fail }) {
+        const fixtures = "Harness/fixtures/";
+        const cases = [
+            { label: "both", query: `PARALLAX_BACKGROUND=${fixtures}Background.webp&PARALLAX_FOREGROUND=${fixtures}Foreground.webp`, expect: ["background", "foreground"], sizes: [[1280, 720], [390, 844], [2560, 1080], [800, 800]] },
+            { label: "foreground only", query: `PARALLAX_FOREGROUND=${fixtures}Foreground.webp`, expect: ["foreground"], sizes: [[1280, 720]] },
+            { label: "portrait pair", query: `PARALLAX_BACKGROUND=${fixtures}PortraitBackground.webp&PARALLAX_FOREGROUND=${fixtures}PortraitForeground.webp`, expect: ["background", "foreground"], sizes: [[390, 844], [844, 390]] },
+            { label: "missing file", query: `PARALLAX_BACKGROUND=${fixtures}Missing.webp&PARALLAX_FOREGROUND=${fixtures}Foreground.webp`, expect: ["foreground"], sizes: [[1280, 720]], missing: true },
+            { label: "reduced motion", query: `PARALLAX_BACKGROUND=${fixtures}Background.webp&PARALLAX_FOREGROUND=${fixtures}Foreground.webp`, expect: ["background", "foreground"], sizes: [[1280, 720]], reduced: true },
+        ];
+        for (const item of cases) {
+            const label = `${name} ${item.label}`;
+            const context = await browser.newContext({ viewport: { width: item.sizes[0][0], height: item.sizes[0][1] }, reducedMotion: item.reduced ? "reduce" : "no-preference" });
+            // Records, for every image, whether it was decoded when its fade-in began.
+            await context.addInitScript(() => {
+                window.__shown = [];
+                new MutationObserver((records) => {
+                    for (const record of records) {
+                        const image = record.target;
+                        if (image.classList && image.classList.contains("dreams-parallax-shown") && !image.__recorded) {
+                            image.__recorded = true;
+                            window.__shown.push({ name: image.className.replace(/.*dreams-parallax-(background|foreground).*/, "$1"), decoded: image.complete && image.naturalWidth > 0 });
+                        }
+                    }
+                }).observe(document, { attributes: true, attributeFilter: ["class"], subtree: true });
+            });
+            const page = await context.newPage();
+            const errors = [];
+            const warnings = [];
+            page.on("console", (message) => {
+                if (message.type() === "error" && !(item.missing && /404|Not Found|Failed to load resource/i.test(message.text()))) errors.push(message.text());
+                if (message.type() === "warning" && message.text().includes("Parallax image skipped")) warnings.push(message.text());
+            });
+            page.on("pageerror", (error) => errors.push(error.message));
+            // The engine starts and the loader waits for the game, so progress stays still while the test sets it.
+            await page.goto(`${base}?LOADER_WAITS_FOR_GAME=true&hideAfter=-1&stall=200&${item.query}`, { waitUntil: "load" });
+            try {
+                await page.waitForFunction((count) => window.__shown.length >= count && window.pageLoader.state() === "waiting", item.expect.length, { timeout: 15000 });
+            } catch (error) {
+                fail(`${label}: images not shown ${JSON.stringify(await page.evaluate(() => window.__shown))}`);
+            }
+            await page.waitForTimeout(800);
+            const order = await page.evaluate(() => Array.from(document.getElementById("dreams-background").children).map((child) => child.className.replace("dreams-parallax ", "").replace(" dreams-parallax-shown", "")));
+            const expectedOrder = item.expect.map((part) => "dreams-parallax-" + part).concat(["dreams-veil", "dreams-dots"]);
+            if (order.join() !== expectedOrder.join()) fail(`${label}: layer order ${order.join(", ")}`);
+            const shown = await page.evaluate(() => window.__shown);
+            if (shown.some((entry) => !entry.decoded)) fail(`${label}: an image faded in before it was decoded ${JSON.stringify(shown)}`);
+            if (item.missing && warnings.length !== 1) fail(`${label}: ${warnings.length} warnings for the missing file`);
+
+            // Cover at every ratio: the layout box is the viewport, the picture is cropped, not squeezed, and the
+            // transformed box still covers the viewport at the lowest and the highest progress.
+            const scales = {};
+            const emulated = await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+            if (item.reduced && !emulated) console.log(`  parallax ${label}: reduced motion not emulated by this driver`);
+            for (const [width, height] of item.sizes) {
+                await page.setViewportSize({ width, height });
+                for (const progress of [0, 1]) {
+                    await page.evaluate((value) => window.dreamsTemplate.background.setProgress(value), progress);
+                    await page.waitForTimeout(1400);
+                    const state = await page.evaluate(() => Array.from(document.querySelectorAll(".dreams-parallax")).map((image) => {
+                        const style = getComputedStyle(image);
+                        const rect = image.getBoundingClientRect();
+                        return {
+                            name: image.className.replace(/.*dreams-parallax-(background|foreground).*/, "$1"),
+                            box: [image.offsetWidth, image.offsetHeight],
+                            fit: style.objectFit,
+                            opacity: style.opacity,
+                            covers: rect.left <= 0.5 && rect.top <= 0.5 && rect.right >= innerWidth - 0.5 && rect.bottom >= innerHeight - 0.5,
+                            scale: new DOMMatrix(style.transform).a,
+                            viewport: [innerWidth, innerHeight],
+                        };
+                    }));
+                    for (const image of state) {
+                        if (image.box.join() !== image.viewport.join() || image.fit !== "cover" || image.opacity !== "1" || !image.covers) fail(`${label} ${width}x${height} at ${progress}: ${JSON.stringify(image)}`);
+                        (scales[image.name] = scales[image.name] || []).push(image.scale);
+                    }
+                }
+            }
+            for (const [part, values] of Object.entries(scales)) {
+                const grows = values.every((value, index) => index % 2 === 0 || value > values[index - 1] + 0.01);
+                const still = values.every((value) => Math.abs(value - values[0]) < 0.001);
+                if (item.reduced ? emulated && !still : !grows) fail(`${label}: ${part} scales ${values.map((value) => value.toFixed(3)).join(" ")}`);
+                if (values.some((value) => value < 1.04)) fail(`${label}: ${part} overscan below 4% (${Math.min(...values).toFixed(3)})`);
+            }
+            if (!(item.reduced && emulated) && scales.background && scales.foreground && !(scales.foreground[1] - scales.foreground[0] > scales.background[1] - scales.background[0])) fail(`${label}: the foreground does not move more than the background`);
+
+            // The loader leaves: images fade out with it and are gone, with nothing still animating.
+            await page.evaluate(() => window.pageLoader.hide());
+            await page.waitForFunction(() => window.pageLoader.state() === "hidden", null, { timeout: 20000 }).catch(() => fail(`${label}: loader did not hide`));
+            await page.waitForTimeout(200);
+            const after = await page.evaluate(() => ({ images: document.querySelectorAll(".dreams-parallax").length, animations: document.getAnimations().length }));
+            if (after.images || after.animations) fail(`${label}: after hide ${JSON.stringify(after)}`);
+            if (errors.length) fail(`${label}: ${errors.join("; ")}`);
+            await context.close();
+        }
+
+        // Without variables the page requests no image at all.
+        {
+            const label = `${name} off`;
+            const { context, page, problems } = await open(browser, `${base}?stall=200`, { width: 1280, height: 720 });
+            const requests = [];
+            page.on("request", (request) => requests.push(request.url()));
+            await page.waitForFunction(() => window.pageLoader.state() === "hidden", null, { timeout: 20000 });
+            await page.waitForTimeout(400);
+            const images = requests.filter((url) => url.includes("fixtures") || /\.webp/.test(url));
+            const left = await page.evaluate(() => document.querySelectorAll(".dreams-parallax").length);
+            if (images.length || left) fail(`${label}: ${images.length} image requests, ${left} images`);
+            if (problems.length) fail(`${label}: ${problems.join("; ")}`);
             await context.close();
         }
     },
