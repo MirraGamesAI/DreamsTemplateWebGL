@@ -1,7 +1,11 @@
 // Records the README preview of the loading screen from a real Unity build: the comet intro, the bar through a slowed
 // download, a stall with the creep and the liveness beat, and the finish into the game. Writes
-// Documentation/Media/preview.mp4 (H.264, 1280x720, 30 fps) and Documentation/Media/preview.gif (640 px, 15 fps).
-// Usage: node Tests/Tools/record-preview.mjs [--build Tests/Builds/6000.6.7f1/universal] [--ffmpeg <path to ffmpeg>]
+// Documentation/Media/<name>.mp4 (H.264, 1280x720, 30 fps) and Documentation/Media/<name>.gif (640 px, 15 fps).
+// Usage: node Tests/Tools/record-preview.mjs [--build Tests/Builds/6000.6.7f1/universal] [--name preview]
+//        [--duration 6] [--ffmpeg <path to ffmpeg>]
+// --duration is the download time in seconds: each file streams at the speed that takes the largest one that long, so a
+// big game and the small test build make previews of the same length. The build needs Decompression Fallback or no
+// compression: this server sends no Content-Encoding.
 // Chrome's screencast gives lossless-quality frames with timestamps; ffmpeg turns them into evenly timed video.
 import fs from "node:fs";
 import http from "node:http";
@@ -16,14 +20,18 @@ const argv = process.argv.slice(2);
 const option = (name, fallback) => (argv.indexOf(name) >= 0 ? argv[argv.indexOf(name) + 1] : fallback);
 const folder = path.resolve(repository, option("--build", "Tests/Builds/6000.6.7f1/universal"));
 const ffmpeg = option("--ffmpeg", process.env.FFMPEG || "ffmpeg");
+const name = option("--name", "preview");
+const duration = Number(option("--duration", "6"));
 const media = path.join(repository, "Documentation", "Media");
 const frames = fs.mkdtempSync(path.join(os.tmpdir(), "dreams-preview-"));
 
 // Timing of the story: the build downloads at this speed, the last part of the engine file waits for the stall.
-const bytesPerSecond = 1.1 * 1024 * 1024;
+const buildFolder = path.join(folder, "Build");
+const largest = Math.max(...fs.readdirSync(buildFolder).filter((file) => !file.endsWith(".loader.js")).map((file) => fs.statSync(path.join(buildFolder, file)).size));
+const bytesPerSecond = largest / duration;
 const stallMs = 4200;
 const heldTail = 96 * 1024;
-const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
+const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".wasm": "application/wasm" };
 
 const server = http.createServer((request, response) => {
     const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
@@ -87,10 +95,10 @@ function run(args) {
     if (result.status !== 0) throw new Error(`ffmpeg failed: ${args.join(" ")}`);
 }
 const input = ["-f", "concat", "-safe", "0", "-i", "frames.txt"];
-run([...input, "-vf", "fps=30,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-movflags", "+faststart", path.join(media, "preview.mp4")]);
-run([...input, "-vf", "fps=15,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff:max_colors=192[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle", "-loop", "0", path.join(media, "preview.gif")]);
+run([...input, "-vf", "fps=30,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-movflags", "+faststart", path.join(media, name + ".mp4")]);
+run([...input, "-vf", "fps=15,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff:max_colors=192[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle", "-loop", "0", path.join(media, name + ".gif")]);
 
 const seconds = (shots[shots.length - 1].time - shots[0].time).toFixed(1);
-for (const name of ["preview.mp4", "preview.gif"]) console.log(`${name}: ${(fs.statSync(path.join(media, name)).size / 1024 / 1024).toFixed(2)} MB`);
+for (const file of [name + ".mp4", name + ".gif"]) console.log(`${file}: ${(fs.statSync(path.join(media, file)).size / 1024 / 1024).toFixed(2)} MB`);
 console.log(`${shots.length} frames over ${seconds} s`);
 fs.rmSync(frames, { recursive: true, force: true });
