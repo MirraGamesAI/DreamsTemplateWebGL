@@ -1,7 +1,7 @@
 ### Dreams Template 1.1.0 Plan
 
-- Status: In progress (7/11 tasks complete | Next: D1)
-- Total Estimate: 9h 30m (Remaining: 3h 30m)
+- Status: In progress (8/11 tasks complete | Next: E1)
+- Total Estimate: 9h 30m (Remaining: 1h 30m)
 - Goal: A calmer, more immersive loading screen. The Material icon field gives way to a static, barely visible dot grid, and a project can add an optional parallax pair of images, a background and a foreground, that sit behind the dark overlay and drift with progress. Without images the template stays the quick, simple page of 1.0.0, with no extra request and no console line. Verified on the real game soccer-dash, built with and without Decompression Fallback.
 
 ### Stack
@@ -87,11 +87,14 @@
 
 ### D. Real Game (Depends on: C | Est: 2h)
 
-- [ ] D1. Build soccer-dash with and without images (Depends on: C1 | Est: 2h)
+- [x] D1. Build soccer-dash with and without images (Depends on: C1 | Est: 2h)
   - Context: Owner request; Invariant 11.
   - Scope & Entry: `Scope: Tests/Builds/soccer-dash/` (ignored)
   - Action: A subagent copies the project, follows the agent prompt to create the images, installs the current template, and builds four variants: Decompression Fallback on and off, each with and without images.
   - Verify: all four start in Chromium, WebKit and Firefox with 0 console errors; the image variants show the images; the plain variants make no image request.
+  - Note: Unity built the two image variants (`fallback`, `brotli`); the plain variants are copies with both variables empty in `index.html`, the exact output of empty fields. Chromium and Firefox: 0 console errors in all four, 2 image requests with images and 0 without, the images removed after load. WebKit for Windows has no Web Audio, so it logs Unity's `Loading FSB failed` for the game's music in every variant; the template part passes there too.
+  - Note: The owner saw no motion at first: progress moved the layers about 40 px. Now the camera pushes in and arcs (background 1.14 to 1.2, 4% left, 2% up; foreground 1.16 to 1.4, 8% right, 4% up), every edge at least 4% outside the view. The parallax check holds the loader's own progress, which had re-applied 70% over the test's 0%.
+  - Note: Owner approved dots that grow from specks to bold dots at the bottom. A mask on `.dreams-dots` also masks its pseudo-element layers, so it stays opaque wherever they show.
 
 ### E. Release (Depends on: D | Est: 1h 30m)
 
