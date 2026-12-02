@@ -96,7 +96,12 @@ function run(args) {
 }
 const input = ["-f", "concat", "-safe", "0", "-i", "frames.txt"];
 run([...input, "-vf", "fps=30,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-movflags", "+faststart", path.join(media, name + ".mp4")]);
-run([...input, "-vf", "fps=15,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff:max_colors=192[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle", "-loop", "0", path.join(media, name + ".gif")]);
+// The GIF must stay within 3 MB for the README: a busy game scene steps down in frame rate, width and colors until it fits.
+const gifSteps = [[15, 640, 192, "sierra2_4a"], [12, 560, 128, "bayer:bayer_scale=3"], [10, 480, 96, "bayer:bayer_scale=3"]];
+for (const [fps, width, colors, dither] of gifSteps) {
+    run([...input, "-vf", `fps=${fps},scale=${width}:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff:max_colors=${colors}[p];[b][p]paletteuse=dither=${dither}:diff_mode=rectangle`, "-loop", "0", path.join(media, name + ".gif")]);
+    if (fs.statSync(path.join(media, name + ".gif")).size <= 3 * 1024 * 1024) break;
+}
 
 const seconds = (shots[shots.length - 1].time - shots[0].time).toFixed(1);
 for (const file of [name + ".mp4", name + ".gif"]) console.log(`${file}: ${(fs.statSync(path.join(media, file)).size / 1024 / 1024).toFixed(2)} MB`);
