@@ -88,8 +88,9 @@ svg, canvas, img {
         rgba(20, 20, 29, 0.75);
 }
 
-/* A static halftone: one dot grid in three sizes, each finer step faded in further down, so the dots grow toward the
-   bottom. Barely visible, never moving. */
+/* A static halftone: one dot grid in three sizes on the same centers. The specks cover the view; the medium dots fade in
+   below them and out again as the bold dots take over at the bottom. A mask on .dreams-dots also masks its two layers,
+   so it stays fully opaque wherever they show. Barely visible, never moving. */
 .dreams-dots,
 .dreams-dots::before,
 .dreams-dots::after {
@@ -103,9 +104,9 @@ svg, canvas, img {
 }
 
 .dreams-dots {
-    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.025) 0, rgba(255, 255, 255, 0.025) 0.8px, rgba(255, 255, 255, 0) 1.2px);
-    -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.35), #000000 55%);
-    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.35), #000000 55%);
+    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.022) 0, rgba(255, 255, 255, 0.022) 0.5px, rgba(255, 255, 255, 0) 0.9px);
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.4), #000000 30%);
+    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.4), #000000 30%);
 }
 
 .dreams-dots::before,
@@ -114,15 +115,15 @@ svg, canvas, img {
 }
 
 .dreams-dots::before {
-    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.025) 0, rgba(255, 255, 255, 0.025) 1.3px, rgba(255, 255, 255, 0) 1.7px);
-    -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 35%, #000000 80%);
-    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 35%, #000000 80%);
+    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.026) 0, rgba(255, 255, 255, 0.026) 1.3px, rgba(255, 255, 255, 0) 1.7px);
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 30%, #000000 60%, #000000 68%, rgba(0, 0, 0, 0) 95%);
+    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 30%, #000000 60%, #000000 68%, rgba(0, 0, 0, 0) 95%);
 }
 
 .dreams-dots::after {
-    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.024) 0, rgba(255, 255, 255, 0.024) 1.8px, rgba(255, 255, 255, 0) 2.2px);
-    -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 65%, #000000 100%);
-    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 65%, #000000 100%);
+    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.03) 0, rgba(255, 255, 255, 0.03) 2.4px, rgba(255, 255, 255, 0) 2.8px);
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 60%, #000000 95%);
+    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 60%, #000000 95%);
 }
 
 /* Parallax images: cover the view with their ratio kept, overscanned by their scale, faded in once decoded and out
