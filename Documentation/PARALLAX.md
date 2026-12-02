@@ -1,13 +1,13 @@
 ### Parallax backdrop
 
-A game can give the loading screen a moving scene of its own: a background image and a foreground image behind the dark veil, the dots and the logo. As the build loads, the background pushes in slowly and the foreground faster, which gives depth, like a dimmed trailer behind the loader. Both images are optional and independent; without them the template requests nothing and shows its plain dark theme.
+A game can give the loading screen a moving scene of its own: a background image and a foreground image behind the dark veil, the dots and the logo. As the build loads, the camera pushes in and arcs around the scene: the background slides one way, the foreground grows and slides twice as far the other way, which gives depth, like a dimmed trailer behind the loader. Both images are optional and independent; without them the template requests nothing and shows its plain dark theme.
 
 ### How it behaves
 
 1. The images load after the loader is on screen, with low priority, so they never delay the game download. Each one is fully decoded before it fades in over 0.6 s, so it never draws from top to bottom.
 2. Each image covers the whole view at any size and orientation. Its ratio never changes: it is cropped from the center, never squeezed or stretched.
 3. The veil keeps them at about a quarter of their brightness, which also hides compression and upscaling on large screens.
-4. Progress moves them: the background scales from 1.05 to 1.1 and rises 1%, the foreground scales from 1.08 to 1.18 and rises 3%. With reduced motion they stay still.
+4. Progress moves them: the background scales from 1.14 to 1.2, slides 4% to the left and rises 2%; the foreground scales from 1.16 to 1.4, slides 8% to the right and rises 4%. Every edge stays at least 4% outside the view. With reduced motion they stay still at their start.
 5. When the game shows, they fade out with the loader and are removed from memory.
 6. A missing or broken file is skipped with one console warning; the page still loads.
 
@@ -19,7 +19,7 @@ A game can give the loading screen a moving scene of its own: a background image
 | Transparency | Opaque | Transparent around the subject |
 | Size | 1280x720 for a landscape game, 720x1280 for a portrait one | Same as the background |
 | File | WebP recommended, at most 50 KiB | WebP with alpha recommended, at most 50 KiB |
-| Composition | Key content in the central square, nothing that needs reading | Subject toward the lower third and a side, at least 10% inside the frame edges, since the push-in moves it outward; the center stays clear for the logo and bar |
+| Composition | Key content in the central square, nothing that needs reading; the move always shows 10% to 92% of the picture across and down | Subject toward the lower third and a side, inside the part the move always shows: 12% to 82% across, 15% to 85% down; the center stays clear for the logo and bar |
 
 Any format the browsers show works, but a 1280x720 picture in PNG usually weighs 0.5 to 1.5 MB, and in WebP 20 to 50 KiB. No text, logos or interface in either image: the loading screen has none. Bright, high-contrast art reads best through the veil; fine detail is lost anyway.
 
@@ -42,9 +42,9 @@ Start an agent session in the game's Unity project folder and give it this promp
 
 ```text
 Create the parallax backdrop for this game's DreamsTemplate loading screen: a background image and a foreground
-image that sit behind a dark veil (they show at about a quarter of their brightness) and push in toward the viewer
-while the game loads. The foreground moves more than the background, so together they must read as one dramatic,
-moving moment of this game, like the key frame of a trailer.
+image that sit behind a dark veil (they show at about a quarter of their brightness). While the game loads, the
+camera pushes in and arcs around the scene: the background slides left, the foreground grows and slides twice as far
+to the right, so together they must read as one dramatic, moving moment of this game, like the key frame of a trailer.
 
 1. Study the game first: its scenes, environments, characters, key moments, store or promo art, and its main
    orientation (landscape or portrait). Pick the single most exciting moment the game offers, from what the game
@@ -66,9 +66,10 @@ moving moment of this game, like the key frame of a trailer.
    effect) on a transparent background at the same size. Render it with a camera that clears to transparent black
    and sees only the subject, or cut it from the project's art. That camera needs HDR and post-processing off, and
    the edge colors must be un-premultiplied before saving, or the outline comes out dark. Look at the subject from
-   several angles first and keep cut or hollow geometry off-screen. Place it toward the lower third and a side, at
-   least 10% inside the frame edges (the push-in moves it about 70 px outward at 1280x720), so the center stays
-   clear for the logo and the loading bar; a limb or a trail may run off the frame for depth.
+   several angles first and keep cut or hollow geometry off-screen. Place it toward the lower third and a side,
+   inside the part the move always shows (12% to 82% across, 15% to 85% down: the foreground grows up to 1.4 times
+   and slides 8% to the right), so the center stays clear for the logo and the loading bar; a limb or a trail may
+   run off the frame for depth.
 4. Keep everything that matters inside the central square: portrait and landscape screens crop the sides or the top
    and bottom. Prefer bright, high-contrast pictures; fine detail does not survive the veil.
 5. Encode both as WebP at most 50 KiB each (ffmpeg -c:v libwebp, -pix_fmt yuva420p for the foreground): start at

@@ -195,20 +195,24 @@
     // and is removed when the loader leaves. Progress moves them through CSS transitions, never per-frame script.
     function createBackground(host) {
         var veil = host.querySelector(".dreams-veil");
+        // A camera that pushes in while it arcs around the scene: the background slides one way, the foreground grows
+        // and slides twice as far the other way, which is what reads as depth. Shifts are percent of the view.
         var layers = [
-            { url: variables.parallaxBackground, name: "background", scale: [1.05, 1.1], rise: [1, 0] },
-            { url: variables.parallaxForeground, name: "foreground", scale: [1.08, 1.18], rise: [3, 0] }
+            { url: variables.parallaxBackground, name: "background", scale: [1.14, 1.2], x: [2, -2], y: [1, -1] },
+            { url: variables.parallaxForeground, name: "foreground", scale: [1.16, 1.4], x: [-4, 4], y: [4, 0] }
         ].filter(function (layer) { return isSet(layer.url); });
         var progress = 0;
         var isDisposed = false;
 
-        // Scale keeps at least 4% overscan on every side, more than the vertical drift, so no edge ever shows.
+        function between(range, at) {
+            return range[0] + (range[1] - range[0]) * at;
+        }
+
+        // The scale overscans every side by at least 4% beyond the shift, so no edge ever shows.
         function apply(layer) {
             if (!layer.element) return;
             var at = settings.reducedMotion ? 0 : progress;
-            var scale = layer.scale[0] + (layer.scale[1] - layer.scale[0]) * at;
-            var rise = layer.rise[0] + (layer.rise[1] - layer.rise[0]) * at;
-            layer.element.style.transform = "translateY(" + rise.toFixed(3) + "%) scale(" + scale.toFixed(4) + ")";
+            layer.element.style.transform = "translate(" + between(layer.x, at).toFixed(3) + "%, " + between(layer.y, at).toFixed(3) + "%) scale(" + between(layer.scale, at).toFixed(4) + ")";
         }
 
         function show(layer, image) {
