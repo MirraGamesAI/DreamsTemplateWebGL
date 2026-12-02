@@ -71,7 +71,12 @@ export async function checkLifecycle(target, frames, fail, label) {
 
     await target.evaluate(() => window.ytgameMock.resume());
     await wait(600);
-    const resumed = await read();
+    // Firefox takes about 400 ms per AudioContext resume, longer under load.
+    let resumed = await read();
+    for (let waited = 600; hasAudio && waited < 3000 && resumed.states.some((state) => state !== "running"); waited += 100) {
+        await wait(100);
+        resumed = await read();
+    }
     if (!(resumed.frames > held.frames)) fail(`${label}: frames did not advance after resume ${held.frames} to ${resumed.frames}`);
     if (hasAudio && resumed.states.some((state) => state !== "running")) fail(`${label}: audio after resume ${resumed.states}`);
     if (resumed.fetched !== 1) fail(`${label}: held fetch did not finish after resume`);

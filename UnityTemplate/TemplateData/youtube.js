@@ -5,7 +5,11 @@
 // bindings exist and whatever the game code does. Pause: input stays away from the engine, the engine main loop and
 // every audio context are suspended, and network requests and response reads wait for resume. Audio: every audio
 // context plays through a master gain that stays at zero while YouTube audio is off. window.playablesLifecycle keeps
-// the contract of the YouTube template.
+// the contract of the YouTube template, and from contract version 2 lets the game SDK follow the same pause
+// (addPauseListener), so the page and the game never disagree about it.
+//
+// Robustness: the pause and audio state is subscribed before anything else, and each gate is built and driven on its
+// own, so a gate that fails leaves the state, the other gates and the game SDK working.
 (function () {
     "use strict";
 
@@ -16,37 +20,89 @@
     const isHosted = !!(ytgame && ytgame.IN_PLAYABLES_ENV);
 
     let isPaused = false;
+    let isAudioEnabled = true;
     let resumeWaiters = [];
+    const pauseListeners = [];
+
+    // The last host events, for QA in the console: playablesLifecycle.history(). "changed" is false for a repeat of the
+    // current state, which the SDK sends on every new subscription.
+    const historyLimit = 50;
+    const history = [];
+    function remember(event, changed, value) {
+        if (history.length >= historyLimit) history.shift();
+        const entry = { event: event, changed: changed, time: Math.round(performance.now()) };
+        if (value !== undefined) entry.value = value;
+        history.push(entry);
+    }
+
+    // Built after the subscriptions below. A pause that arrives first is applied to each gate once it exists.
+    let input = null;
+    let audio = null;
+    let mainLoop = null;
 
     const waitForResume = () => isPaused ? new Promise((resolve) => resumeWaiters.push(resolve)) : Promise.resolve();
     const isHeld = () => isPaused;
 
-    const input = createInputGate();
-    const audio = createAudioGate();
-    const mainLoop = createMainLoopGate();
-    createNetworkGate(isHeld, waitForResume);
+    function drive(gate, action) {
+        if (!gate) return;
+        try {
+            gate[action]();
+        } catch (error) {
+            console.error(error);
+        }
+    }
+
+    function holdGates() {
+        drive(input, "hold");
+        drive(mainLoop, "hold");
+        drive(audio, "hold");
+    }
+
+    function notifyPauseListeners() {
+        for (const listener of pauseListeners.slice()) {
+            try {
+                listener(isPaused);
+            } catch (error) {
+                console.error(error);
+            }
+        }
+    }
 
     function pause() {
+        remember("pause", !isPaused);
         if (isPaused) return;
         isPaused = true;
-        input.hold();
-        mainLoop.hold();
-        audio.hold();
+        holdGates();
+        notifyPauseListeners();
     }
 
     function resume() {
+        remember("resume", isPaused);
         if (!isPaused) return;
         isPaused = false;
-        input.release();
-        audio.release();
-        mainLoop.release();
+        drive(input, "release");
+        drive(audio, "release");
+        drive(mainLoop, "release");
 
         const waiters = resumeWaiters;
         resumeWaiters = [];
         for (const resolve of waiters) resolve();
+        notifyPauseListeners();
     }
 
-    // The SDK reports these calls to YouTube, and it replays the latest state to every listener on each new
+    function setAudioEnabled(value) {
+        const isEnabled = value !== false;
+        remember("audio", isEnabled !== isAudioEnabled, isEnabled);
+        isAudioEnabled = isEnabled;
+        if (!audio) return;
+        try {
+            audio.setEnabled(isEnabled);
+        } catch (error) {
+            console.error(error);
+        }
+    }
+
+    // The SDK reports these calls to YouTube, and it dispatches the latest state again to every listener on each new
     // subscription, so the handlers above are idempotent.
     if (system) {
         try {
@@ -57,33 +113,64 @@
         }
         try {
             if (isHosted) {
-                audio.setEnabled(system.isAudioEnabled());
-                system.onAudioEnabledChange((isEnabled) => audio.setEnabled(isEnabled));
+                setAudioEnabled(system.isAudioEnabled());
+                system.onAudioEnabledChange(setAudioEnabled);
             }
         } catch (error) {
             console.error(error);
         }
     }
 
+    function build(name, create) {
+        try {
+            return create() || null;
+        } catch (error) {
+            console.error("[Dreams template] The YouTube " + name + " gate failed:", error);
+            return null;
+        }
+    }
+
+    input = build("input", createInputGate);
+    audio = build("audio", () => createAudioGate(() => isAudioEnabled));
+    mainLoop = build("main loop", createMainLoopGate);
+    build("network", () => createNetworkGate(isHeld, waitForResume));
+    if (isPaused) holdGates();
+
     // Unity's Module.preMainLoop hook, called with the module as "this" at the start of every frame. A frame that starts
     // while paused is skipped and the main loop is suspended right there, also during engine startup.
     function preMainLoop() {
-        mainLoop.frameStarted(this);
+        if (mainLoop) mainLoop.frameStarted(this);
         if (!isPaused) return true;
-        mainLoop.hold();
+        drive(mainLoop, "hold");
         return false;
     }
 
     window.playablesLifecycle = Object.freeze({
+        contractVersion: 2,
         preMainLoop: preMainLoop,
         // Hands over the Unity instance, for loaders that were not given preMainLoop in their config.
         attachUnity: function (unityInstance) {
             const unityModule = unityInstance && unityInstance.Module;
-            mainLoop.attach(unityModule);
+            if (mainLoop) mainLoop.attach(unityModule);
             if (unityModule && typeof unityModule.preMainLoop !== "function") unityModule.preMainLoop = preMainLoop;
         },
         isPaused: () => isPaused,
-        isAudioEnabled: () => audio.isEnabled()
+        isAudioEnabled: () => isAudioEnabled,
+        // Calls the listener with the current state at once, then on every change. Returns the function that removes it.
+        addPauseListener: function (listener) {
+            if (typeof listener !== "function") return function () { };
+            pauseListeners.push(listener);
+            try {
+                listener(isPaused);
+            } catch (error) {
+                console.error(error);
+            }
+            return function () {
+                const index = pauseListeners.indexOf(listener);
+                if (index >= 0) pauseListeners.splice(index, 1);
+            };
+        },
+        history: () => history.map((entry) => Object.assign({}, entry))
     });
 
     // Keeps pointer, touch and keyboard events away from the engine during pause, so nothing is queued and replayed on
@@ -166,18 +253,18 @@
 
     // Records every audio context the engine creates. Each one plays through a master gain for the YouTube mute, and
     // is suspended during pause. While paused its resume() is deferred, because Unity resumes the context on any
-    // click and from a timer.
-    function createAudioGate() {
+    // click and from a timer. isEnabled reads the YouTube audio state, which the page tracks outside this gate.
+    function createAudioGate(isEnabled) {
         const entries = [];
         const routes = new WeakMap();
+        const recorded = new WeakSet();
         let isHolding = false;
-        let isEnabled = true;
+        let isConstructorWrapped = false;
 
         const gate = {
             hold: () => { },
             release: () => { },
-            setEnabled: (value) => { isEnabled = value !== false; },
-            isEnabled: () => isEnabled
+            setEnabled: () => { }
         };
 
         const AudioNodeType = window.AudioNode;
@@ -185,10 +272,16 @@
 
         const nativeConnect = AudioNodeType.prototype.connect;
         const nativeDisconnect = AudioNodeType.prototype.disconnect;
+        const DestinationType = window.AudioDestinationNode;
 
-        // Connections to a recorded context's output go to its master gain instead.
+        // Connections to a recorded context's output go to its master gain instead. When no constructor could be
+        // wrapped, a context is recorded on its first connection to its own output, before any sound reaches it.
         AudioNodeType.prototype.connect = function () {
-            const master = arguments.length > 0 ? routes.get(arguments[0]) : undefined;
+            const target = arguments.length > 0 ? arguments[0] : undefined;
+            if (!isConstructorWrapped && target && typeof DestinationType === "function" && target instanceof DestinationType && !routes.has(target)) {
+                record(target.context);
+            }
+            const master = target !== undefined ? routes.get(target) : undefined;
             if (!master) return nativeConnect.apply(this, arguments);
             const args = Array.prototype.slice.call(arguments);
             args[0] = master;
@@ -216,10 +309,12 @@
             entry.context.suspend().catch(() => { });
         };
 
-        const record = (context) => {
+        function record(context) {
+            if (!context || recorded.has(context)) return;
+            recorded.add(context);
             try {
                 const master = context.createGain();
-                master.gain.value = isEnabled ? 1 : 0;
+                master.gain.value = isEnabled() ? 1 : 0;
                 nativeConnect.call(master, context.destination);
                 routes.set(context.destination, master);
 
@@ -230,25 +325,40 @@
                     return Promise.resolve();
                 };
                 entries.push(entry);
+                // A new context starts on its own once the browser allows it, without a resume() call. One that starts
+                // during a pause is suspended right away and resumed on release.
+                if (typeof context.addEventListener === "function") {
+                    context.addEventListener("statechange", () => {
+                        if (isHolding) suspend(entry);
+                    });
+                }
                 if (isHolding) suspend(entry);
             } catch (error) {
                 console.error(error);
             }
-        };
+        }
 
+        // Records each context as it is created. Returns false when the page refuses the replacement, for example a
+        // constructor redefined as read-only; contexts are then recorded on their first connection instead.
         const wrapConstructor = (name) => {
             const NativeContext = window[name];
-            if (typeof NativeContext !== "function") return;
+            if (typeof NativeContext !== "function") return true;
             const RecordedContext = function () {
                 const context = new NativeContext(...arguments);
                 record(context);
                 return context;
             };
             RecordedContext.prototype = NativeContext.prototype;
-            window[name] = RecordedContext;
+            try {
+                window[name] = RecordedContext;
+            } catch (error) {
+                console.warn(error);
+            }
+            return window[name] === RecordedContext;
         };
-        wrapConstructor("AudioContext");
-        wrapConstructor("webkitAudioContext");
+        const isStandardWrapped = wrapConstructor("AudioContext");
+        const isPrefixedWrapped = wrapConstructor("webkitAudioContext");
+        isConstructorWrapped = isStandardWrapped && isPrefixedWrapped;
 
         gate.hold = () => {
             isHolding = true;
@@ -266,8 +376,7 @@
         };
 
         gate.setEnabled = (value) => {
-            isEnabled = value !== false;
-            for (const entry of liveEntries()) entry.master.gain.value = isEnabled ? 1 : 0;
+            for (const entry of liveEntries()) entry.master.gain.value = value !== false ? 1 : 0;
         };
 
         return gate;
