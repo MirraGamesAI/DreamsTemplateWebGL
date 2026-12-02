@@ -1014,10 +1014,17 @@ const checks = {
             const scales = {};
             const emulated = await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
             if (item.reduced && !emulated) console.log(`  parallax ${label}: reduced motion not emulated by this driver`);
+            // The loader keeps applying its own progress while it waits; the test holds it and sets the value itself.
+            await page.evaluate(() => {
+                const background = window.dreamsTemplate.background;
+                const setProgress = background.setProgress;
+                background.setProgress = () => { };
+                window.__setParallax = (value) => setProgress.call(background, value);
+            });
             for (const [width, height] of item.sizes) {
                 await page.setViewportSize({ width, height });
                 for (const progress of [0, 1]) {
-                    await page.evaluate((value) => window.dreamsTemplate.background.setProgress(value), progress);
+                    await page.evaluate((value) => window.__setParallax(value), progress);
                     await page.waitForTimeout(1400);
                     const state = await page.evaluate(() => Array.from(document.querySelectorAll(".dreams-parallax")).map((image) => {
                         const style = getComputedStyle(image);
@@ -1028,12 +1035,15 @@ const checks = {
                             fit: style.objectFit,
                             opacity: style.opacity,
                             covers: rect.left <= 0.5 && rect.top <= 0.5 && rect.right >= innerWidth - 0.5 && rect.bottom >= innerHeight - 0.5,
+                            // The smallest overhang past a viewport edge, as a share of that dimension.
+                            margin: Math.min(-rect.left / innerWidth, -rect.top / innerHeight, (rect.right - innerWidth) / innerWidth, (rect.bottom - innerHeight) / innerHeight),
                             scale: new DOMMatrix(style.transform).a,
                             viewport: [innerWidth, innerHeight],
                         };
                     }));
                     for (const image of state) {
                         if (image.box.join() !== image.viewport.join() || image.fit !== "cover" || image.opacity !== "1" || !image.covers) fail(`${label} ${width}x${height} at ${progress}: ${JSON.stringify(image)}`);
+                        if (image.margin < 0.039) fail(`${label} ${width}x${height} at ${progress}: ${image.name} overhangs an edge by only ${(image.margin * 100).toFixed(1)}%`);
                         (scales[image.name] = scales[image.name] || []).push(image.scale);
                     }
                 }
@@ -1042,7 +1052,6 @@ const checks = {
                 const grows = values.every((value, index) => index % 2 === 0 || value > values[index - 1] + 0.01);
                 const still = values.every((value) => Math.abs(value - values[0]) < 0.001);
                 if (item.reduced ? emulated && !still : !grows) fail(`${label}: ${part} scales ${values.map((value) => value.toFixed(3)).join(" ")}`);
-                if (values.some((value) => value < 1.04)) fail(`${label}: ${part} overscan below 4% (${Math.min(...values).toFixed(3)})`);
             }
             if (!(item.reduced && emulated) && scales.background && scales.foreground && !(scales.foreground[1] - scales.foreground[0] > scales.background[1] - scales.background[0])) fail(`${label}: the foreground does not move more than the background`);
 
