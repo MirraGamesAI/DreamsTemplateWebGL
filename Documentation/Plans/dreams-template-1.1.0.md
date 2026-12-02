@@ -1,7 +1,7 @@
 ### Dreams Template 1.1.0 Plan
 
-- Status: In progress (1/11 tasks complete | Next: A2)
-- Total Estimate: 9h 30m (Remaining: 9h)
+- Status: In progress (4/11 tasks complete | Next: A3 and B3, one review)
+- Total Estimate: 9h 30m (Remaining: 5h 30m)
 - Goal: A calmer, more immersive loading screen. The Material icon field gives way to a static, barely visible dot grid, and a project can add an optional parallax pair of images, a background and a foreground, that sit behind the dark overlay and drift with progress. Without images the template stays the quick, simple page of 1.0.0, with no extra request and no console line. Verified on the real game soccer-dash, built with and without Decompression Fallback.
 
 ### Stack
@@ -40,11 +40,12 @@
   - Verify: the log shows which values fail with `Invalid preprocessor argument`; the docs follow the result.
   - Note: No value fails. All 6 builds succeed on both editors and keep the values unchanged in `index.html`; Invariant 3 is rewritten. The probe ran in the ignored test project copies and was removed.
 
-- [ ] A2. Replace the icon field with the dot grid (Depends on: A1 | Est: 1h)
+- [x] A2. Replace the icon field with the dot grid (Depends on: A1 | Est: 1h)
   - Context: Invariant 1.
   - Scope & Entry: `Scope: UnityTemplate/`, `Entry: index.html` (sprite), `TemplateData/template.css`, `TemplateData/template.js`
   - Action: Remove the five icon symbols, the pattern layers and their progress scaling; add the dot layer.
   - Verify: `checks.mjs background` (rewritten): the dot layer covers the viewport at 6 sizes, runs no animation or transition, sits under the loader; the template asks for no icon; size budget passes.
+  - Note: Done. Three CSS layers on `.dreams-dots` (dot radius 0.8, 1.3 and 1.8 px on a 14 px grid, white at 7 to 7.5% alpha, masks fading each larger step in further down) over `.dreams-veil` (glows plus obsidian at 55%) over a plain obsidian base. Sprite down to the refresh and rotate icons. `checks.mjs background` rewritten and passing in 3 engines: veil and dots cover 6 sizes, no animation or transition, dots measurably visible in both lower corners, no icon symbol, no image request. Universal files 64.3 KB, 19.0 KB gzip.
 
 - [ ] A3. Review the dots with the owner (Depends on: A2 | Est: 30m)
   - Context: Invariant 1, final values.
@@ -54,17 +55,19 @@
 
 ### B. Parallax (Depends on: A | Est: 3h)
 
-- [ ] B1. Add the parallax layers (Depends on: A3 | Est: 1h 30m)
+- [x] B1. Add the parallax layers (Depends on: A3 | Est: 1h 30m)
   - Context: Invariants 2, 4 to 9.
   - Scope & Entry: `Scope: UnityTemplate/`, `Entry: index.html`, `TemplateData/template.js`, `TemplateData/template.css`
   - Action: Two variables in the inline config; image layers under the veil; lazy decode and fade-in; progress transforms; removal after hide.
   - Verify: B2.
+  - Note: Done ahead of the review so dots and motion are reviewed together. `createBackground` loads each configured image after two animation frames or 300 ms with `fetchPriority` low, waits for `decode()` (falls back to `onload`), inserts the background first and the foreground right under the veil, then fades in. Transform per progress: background `translateY(1% to 0) scale(1.05 to 1.1)`, foreground `translateY(3% to 0) scale(1.08 to 1.18)`; reduced motion keeps the start values. `.dreams-loader-leaving` fades the images in 0.4 s; `dispose()` removes them.
 
-- [ ] B2. Check parallax in the harness (Depends on: B1 | Est: 1h)
+- [x] B2. Check parallax in the harness (Depends on: B1 | Est: 1h)
   - Context: Proves the invariants in 3 engines without Unity.
   - Scope & Entry: `Scope: Tests/Harness/`, `Entry: checks.mjs` (`parallax`), `fixtures/` (new)
   - Action: Scripted WebP fixtures (a landscape background, a transparent foreground, a portrait pair); cases: no variables, both images, one image, a missing file, reduced motion.
   - Verify: without variables no image request; with images each covers the viewport at 6 aspect ratios with its natural ratio kept; scales follow progress and never leave the overscan; fade-in starts only after decode; images are gone after hide with 0 animations; a missing file gives one warning and the page still loads; 0 console errors in the other cases.
+  - Note: Done. Fixtures from `node Tests/Tools/render-fixtures.mjs --ffmpeg <path>` (flat test art, 2 to 5 KiB each). `checks.mjs parallax` passes in 3 engines: order under the veil, fade-in only after decode, cover with `object-fit: cover` and the transformed box covering the viewport at 1280x720, 390x844, 2560x1080, 800x800 and 844x390 at progress 0 and 1, scales growing with the foreground moving more, at least 4% overscan, images gone and 0 animations after hide, one warning for a missing file, no image request without variables. Reduced motion is checked where emulated (not in Playwright Firefox). A mutation without overscan or removal fails it.
 
 - [ ] B3. Review the motion with the owner (Depends on: B2 | Est: 30m)
   - Context: Invariant 7, final values.
