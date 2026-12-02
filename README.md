@@ -55,9 +55,3 @@ window.pageLoader.hide();
 ```
 
 Detailed about usage - see [USAGE.md](Documentation/USAGE.md). Detailed about testing - see [TESTING.md](Documentation/TESTING.md).
-
-### License
-
-Made by Roman Likhadievski.
-
-Licensed under MIT - see [LICENSE.md](LICENSE.md). The Dreams name and logo are not covered by the license.
