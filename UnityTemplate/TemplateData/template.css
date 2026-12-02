@@ -74,7 +74,8 @@ svg, canvas, img {
     background: var(--dreams-obsidian);
 }
 
-/* The veil keeps the parallax images at 45% or less and hides their flaws; without images it is the plain theme. */
+/* The veil keeps the parallax images at about a third of their brightness, like a dimmed trailer behind the loader,
+   and hides their flaws; without images it is the plain theme. */
 .dreams-veil {
     position: absolute;
     top: 0;
@@ -84,7 +85,7 @@ svg, canvas, img {
     background:
         radial-gradient(ellipse 70% 60% at 18% 12%, rgba(138, 99, 255, 0.20), rgba(138, 99, 255, 0) 70%),
         radial-gradient(ellipse 70% 60% at 85% 92%, rgba(66, 165, 251, 0.14), rgba(66, 165, 251, 0) 70%),
-        rgba(20, 20, 29, 0.55);
+        rgba(20, 20, 29, 0.66);
 }
 
 /* A static halftone: one dot grid in three sizes, each finer step faded in further down, so the dots grow toward the
@@ -102,7 +103,7 @@ svg, canvas, img {
 }
 
 .dreams-dots {
-    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.075) 0, rgba(255, 255, 255, 0.075) 0.8px, rgba(255, 255, 255, 0) 1.2px);
+    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.0375) 0, rgba(255, 255, 255, 0.0375) 0.8px, rgba(255, 255, 255, 0) 1.2px);
     -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.35), #000000 55%);
     mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.35), #000000 55%);
 }
@@ -113,13 +114,13 @@ svg, canvas, img {
 }
 
 .dreams-dots::before {
-    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.075) 0, rgba(255, 255, 255, 0.075) 1.3px, rgba(255, 255, 255, 0) 1.7px);
+    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.0375) 0, rgba(255, 255, 255, 0.0375) 1.3px, rgba(255, 255, 255, 0) 1.7px);
     -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 35%, #000000 80%);
     mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 35%, #000000 80%);
 }
 
 .dreams-dots::after {
-    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.07) 0, rgba(255, 255, 255, 0.07) 1.8px, rgba(255, 255, 255, 0) 2.2px);
+    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.035) 0, rgba(255, 255, 255, 0.035) 1.8px, rgba(255, 255, 255, 0) 2.2px);
     -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 65%, #000000 100%);
     mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 65%, #000000 100%);
 }
