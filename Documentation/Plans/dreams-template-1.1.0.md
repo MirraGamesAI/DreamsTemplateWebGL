@@ -1,7 +1,7 @@
 ### Dreams Template 1.1.0 Plan
 
-- Status: In progress (0/11 tasks complete | Next: A1)
-- Total Estimate: 9h 30m (Remaining: 9h 30m)
+- Status: In progress (1/11 tasks complete | Next: A2)
+- Total Estimate: 9h 30m (Remaining: 9h)
 - Goal: A calmer, more immersive loading screen. The Material icon field gives way to a static, barely visible dot grid, and a project can add an optional parallax pair of images, a background and a foreground, that sit behind the dark overlay and drift with progress. Without images the template stays the quick, simple page of 1.0.0, with no extra request and no console line. Verified on the real game soccer-dash, built with and without Decompression Fallback.
 
 ### Stack
@@ -14,7 +14,7 @@
 
 1. Background without images: the dark theme and its soft glows stay; the Material icon layers and their symbols are removed; a static dot grid replaces them. Dots are small and faint, light on dark, drawn by CSS alone (one `radial-gradient` tile), and fade in toward the bottom like a halftone. Nothing in the background moves (owner 2026-12-02: the dots may stay still, like the logo layer). Final dot size, spacing and opacity are tuned in a review with the owner.
 2. Parallax is opt-in through two template variables, `PARALLAX_BACKGROUND` and `PARALLAX_FOREGROUND`, each a path relative to `index.html`, for example `TemplateData/Background.webp`. Empty means no image and no request, so a build without images has no 404 and no console line. Either variable works alone.
-3. Unity's preprocessor accepts a template variable value only when it matches `[0-9a-zA-Z .\/\\]*` (`Preprocess.js`, `argumentPattern`); any other character fails the build with `Invalid preprocessor argument`. Image paths therefore use letters, digits, dots and slashes only. The 1.0.0 docs that offer `16:9` ratios and free `PAGE_TITLE` text are corrected after A1 confirms the rule with a real build.
+3. Template variable values arrive intact, whatever their characters: A1 built `16:9`, `Soccer-Dash!` and `TemplateData/Back-ground.webp` on 2022.3.62f3 and 6000.6.7f1, and the pages hold them unchanged. The `argumentPattern` check of Unity's `Preprocess.js` covers Unity's own arguments, not custom values. Image file names are free; the 1.0.0 docs stand.
 4. Images: any format the browsers show; recommended WebP (alpha for the foreground), at most 50 KiB each, 1280x720 for a landscape game or 720x1280 for a portrait one. They cover the view like `object-fit: cover`: the ratio never changes, nothing is squeezed, the screen is always covered; key content sits in the central square so portrait and landscape crops keep it.
 5. Layer order, back to front: background image, foreground image, the theme veil (the theme color at about 55% opacity plus the glows, so the images show at 45% or less), the dot grid, the loader. The veil hides low image quality on large screens.
 6. Loading: images start after the first loader paint with low fetch priority, so they never delay the loader or the engine download; each is decoded (`HTMLImageElement.decode`) before it fades in over about 600 ms, so it never draws top to bottom. A missing or broken image is skipped with one `console.warn`.
@@ -33,11 +33,12 @@
 
 ### A. Background (Independent | Est: 2h)
 
-- [ ] A1. Confirm Unity's value rule with a real build (Independent | Est: 30m)
+- [x] A1. Confirm Unity's value rule with a real build (Independent | Est: 30m)
   - Context: Invariant 3; the 1.0.0 docs may promise values Unity rejects.
   - Scope & Entry: `Scope: Tests/UnityProject/`, `Entry: Assets/Editor/TemplateBuild.cs`
   - Action: Build once with `DESKTOP_ASPECT_RATIO` `16:9`, once with `PAGE_TITLE` `Soccer-Dash!` and once with `TemplateData/Back-ground.webp` in a variable, then with `TemplateData/Background.webp`.
   - Verify: the log shows which values fail with `Invalid preprocessor argument`; the docs follow the result.
+  - Note: No value fails. All 6 builds succeed on both editors and keep the values unchanged in `index.html`; Invariant 3 is rewritten. The probe ran in the ignored test project copies and was removed.
 
 - [ ] A2. Replace the icon field with the dot grid (Depends on: A1 | Est: 1h)
   - Context: Invariant 1.

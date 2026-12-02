@@ -189,80 +189,80 @@
 
     var layout = safely("layout", createLayout);
 
-    // Small seeded generator: the background looks random and is identical on every load.
-    function seededRandom(seed) {
-        return function () {
-            seed = (seed + 0x6D2B79F5) | 0;
-            var value = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-            value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
-            return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-        };
-    }
-
-    // Two depth layers of Material icons on a 45 degree grid. Each layer is one SVG pattern tile, so it covers any
-    // viewport without being rebuilt, and its element is exactly viewport-sized. Progress moves the layers toward the
-    // viewer: scale and brightness grow through CSS transitions, never per-frame script.
+    // Optional parallax: PARALLAX_BACKGROUND and PARALLAX_FOREGROUND name two images that lie under the veil and push in
+    // with progress, the foreground faster, which gives the depth. Without them nothing is requested. Each image loads
+    // after the first loader paint with low priority, is decoded before it fades in, so it never draws top to bottom,
+    // and is removed when the loader leaves. Progress moves them through CSS transitions, never per-frame script.
     function createBackground(host) {
-        var icons = ["code", "gamepad", "joystick", "public", "controller"];
-        var random = seededRandom(0x0D12EA35);
+        var veil = host.querySelector(".dreams-veil");
         var layers = [
-            { name: "far", cells: 12, cell: 52, icon: 18, empty: 0.25, shift: "0 0", opacity: [0.055, 0.075], scale: [1, 1.08] },
-            { name: "near", cells: 8, cell: 92, icon: 30, empty: 0.6, shift: "31 17", opacity: [0.06, 0.1], scale: [1, 1.2] }
-        ];
-        var namespace = "http://www.w3.org/2000/svg";
+            { url: variables.parallaxBackground, name: "background", scale: [1.05, 1.1], rise: [1, 0] },
+            { url: variables.parallaxForeground, name: "foreground", scale: [1.08, 1.18], rise: [3, 0] }
+        ].filter(function (layer) { return isSet(layer.url); });
+        var progress = 0;
+        var isDisposed = false;
 
-        layers.forEach(function (layer) {
-            var size = layer.cells * layer.cell;
-            var jitter = layer.cell * 0.16;
-            var uses = "";
-            for (var row = 0; row < layer.cells; row++) {
-                for (var column = 0; column < layer.cells; column++) {
-                    if (random() < layer.empty) continue;
-                    var icon = icons[Math.floor(random() * icons.length)];
-                    var x = column * layer.cell + (layer.cell - layer.icon) / 2 + (random() * 2 - 1) * jitter;
-                    var y = row * layer.cell + (layer.cell - layer.icon) / 2 + (random() * 2 - 1) * jitter;
-                    var angle = (random() * 2 - 1) * 18;
-                    var alpha = 0.55 + random() * 0.45;
-                    var center = (x + layer.icon / 2).toFixed(1) + " " + (y + layer.icon / 2).toFixed(1);
-                    uses += '<use href="#dreams-icon-' + icon + '" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + layer.icon + '" height="' + layer.icon +
-                        '" opacity="' + alpha.toFixed(2) + '" transform="rotate(' + angle.toFixed(1) + " " + center + ')"/>';
-                }
-            }
-            var svg = document.createElementNS(namespace, "svg");
-            svg.setAttribute("class", "dreams-layer dreams-layer-" + layer.name);
-            svg.setAttribute("aria-hidden", "true");
-            svg.setAttribute("focusable", "false");
-            svg.innerHTML = '<defs><pattern id="dreams-pattern-' + layer.name + '" width="' + size + '" height="' + size +
-                '" patternUnits="userSpaceOnUse" patternTransform="rotate(45) translate(' + layer.shift + ')"><g fill="#FFFFFF">' + uses +
-                '</g></pattern></defs><rect width="100%" height="100%" fill="url(#dreams-pattern-' + layer.name + ')"/>';
-            host.appendChild(svg);
-            layer.element = svg;
-        });
+        // Scale keeps at least 4% overscan on every side, more than the vertical drift, so no edge ever shows.
+        function apply(layer) {
+            if (!layer.element) return;
+            var at = settings.reducedMotion ? 0 : progress;
+            var scale = layer.scale[0] + (layer.scale[1] - layer.scale[0]) * at;
+            var rise = layer.rise[0] + (layer.rise[1] - layer.rise[0]) * at;
+            layer.element.style.transform = "translateY(" + rise.toFixed(3) + "%) scale(" + scale.toFixed(4) + ")";
+        }
 
-        function apply(progress) {
-            layers.forEach(function (layer) {
-                if (!layer.element) return;
-                var opacity = layer.opacity[0] + (layer.opacity[1] - layer.opacity[0]) * progress;
-                layer.element.style.opacity = opacity.toFixed(4);
-                if (!settings.reducedMotion) layer.element.style.transform = "scale(" + (layer.scale[0] + (layer.scale[1] - layer.scale[0]) * progress).toFixed(4) + ")";
+        function show(layer, image) {
+            if (isDisposed) return;
+            layer.element = image;
+            apply(layer);
+            // The background sits under everything, the foreground right under the veil, in any loading order.
+            host.insertBefore(image, layer.name === "background" ? host.firstChild : veil);
+            requestAnimationFrame(function () {
+                requestAnimationFrame(function () { image.classList.add("dreams-parallax-shown"); });
             });
         }
 
-        // The layers fade in from zero on the next frame, so the first paint is calm.
-        requestAnimationFrame(function () { apply(0); });
+        function load(layer) {
+            var image = new Image();
+            image.className = "dreams-parallax dreams-parallax-" + layer.name;
+            image.alt = "";
+            image.decoding = "async";
+            image.draggable = false;
+            if ("fetchPriority" in image) image.fetchPriority = "low";
+            var skip = function () { console.warn("[Dreams template] Parallax image skipped: " + layer.url); };
+            if (typeof image.decode === "function") {
+                image.src = layer.url;
+                image.decode().then(function () { show(layer, image); }, skip);
+            } else {
+                image.onload = function () { show(layer, image); };
+                image.onerror = skip;
+                image.src = layer.url;
+            }
+        }
+
+        // Starts after the loader has painted; a frame that paints nothing yet still starts within 300 ms.
+        if (layers.length) {
+            var started = false;
+            var start = function () {
+                if (started || isDisposed) return;
+                started = true;
+                layers.forEach(function (layer) { safely("parallax image", function () { load(layer); }); });
+            };
+            requestAnimationFrame(function () { requestAnimationFrame(start); });
+            setTimeout(start, 300);
+        }
 
         return {
-            setProgress: function (progress) { apply(Math.max(0, Math.min(1, progress))); },
-            // Once the game shows, the near layer goes and the far one stays as a static backdrop.
+            setProgress: function (value) {
+                progress = Math.max(0, Math.min(1, value));
+                layers.forEach(apply);
+            },
+            // The loader faded the images out while it left; now they go, with their memory.
             dispose: function () {
+                isDisposed = true;
                 layers.forEach(function (layer) {
-                    if (!layer.element) return;
-                    if (layer.name === "near") {
-                        layer.element.parentNode.removeChild(layer.element);
-                        layer.element = null;
-                    } else {
-                        layer.element.style.willChange = "auto";
-                    }
+                    if (layer.element && layer.element.parentNode) layer.element.parentNode.removeChild(layer.element);
+                    layer.element = null;
                 });
             }
         };

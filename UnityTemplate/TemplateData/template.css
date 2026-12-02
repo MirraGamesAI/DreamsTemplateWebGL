@@ -62,7 +62,7 @@ svg, canvas, img {
     overflow: hidden;
 }
 
-/* Background: brand glows over obsidian, icon layers added by template.js. */
+/* Background, back to front: obsidian, optional parallax images, the veil with the brand glows, the dot grid. */
 #dreams-background {
     position: fixed;
     top: 0;
@@ -71,23 +71,84 @@ svg, canvas, img {
     left: 0;
     overflow: hidden;
     pointer-events: none;
+    background: var(--dreams-obsidian);
+}
+
+/* The veil keeps the parallax images at 45% or less and hides their flaws; without images it is the plain theme. */
+.dreams-veil {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
     background:
         radial-gradient(ellipse 70% 60% at 18% 12%, rgba(138, 99, 255, 0.20), rgba(138, 99, 255, 0) 70%),
         radial-gradient(ellipse 70% 60% at 85% 92%, rgba(66, 165, 251, 0.14), rgba(66, 165, 251, 0) 70%),
-        var(--dreams-obsidian);
+        rgba(20, 20, 29, 0.55);
 }
 
-/* Icon layers: viewport-sized, scaled from the center. Opacity starts at 0 and is set by template.js. */
-.dreams-layer {
+/* A static halftone: one dot grid in three sizes, each finer step faded in further down, so the dots grow toward the
+   bottom. Barely visible, never moving. */
+.dreams-dots,
+.dreams-dots::before,
+.dreams-dots::after {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    background-position: 50% 50%;
+    background-size: 14px 14px;
+}
+
+.dreams-dots {
+    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.075) 0, rgba(255, 255, 255, 0.075) 0.8px, rgba(255, 255, 255, 0) 1.2px);
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.35), #000000 55%);
+    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.35), #000000 55%);
+}
+
+.dreams-dots::before,
+.dreams-dots::after {
+    content: "";
+}
+
+.dreams-dots::before {
+    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.075) 0, rgba(255, 255, 255, 0.075) 1.3px, rgba(255, 255, 255, 0) 1.7px);
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 35%, #000000 80%);
+    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 35%, #000000 80%);
+}
+
+.dreams-dots::after {
+    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.07) 0, rgba(255, 255, 255, 0.07) 1.8px, rgba(255, 255, 255, 0) 2.2px);
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 65%, #000000 100%);
+    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0) 65%, #000000 100%);
+}
+
+/* Parallax images: cover the view with their ratio kept, overscanned by their scale, faded in once decoded and out
+   with the loader. Progress sets the transform through template.js. */
+.dreams-parallax {
     position: absolute;
     top: 0;
     left: 0;
     width: 100%;
     height: 100%;
+    object-fit: cover;
+    object-position: 50% 50%;
     opacity: 0;
     transform-origin: 50% 50%;
-    transition: transform 1.2s cubic-bezier(0.22, 0.61, 0.36, 1), opacity 0.9s ease;
+    transition: transform 1.2s cubic-bezier(0.22, 0.61, 0.36, 1), opacity 0.6s ease;
     will-change: transform, opacity;
+    user-select: none;
+    -webkit-user-drag: none;
+}
+
+.dreams-parallax-shown {
+    opacity: 1;
+}
+
+.dreams-loader-leaving .dreams-parallax {
+    opacity: 0;
+    transition: opacity 0.4s ease;
 }
 
 /* Game area, inset by the safe area. The canvas stays invisible but laid out until the loader leaves. */
