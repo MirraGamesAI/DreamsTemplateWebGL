@@ -138,7 +138,8 @@ for (const { name, browser } of await launchBrowsers(browserIndex >= 0 ? [argv[b
             const before = state.smoke.frames;
             await page.waitForTimeout(1000);
             const frames = (await page.evaluate(() => window.__smoke.frames)) - before;
-            if (frames < 20) checks.push(`scene not running (${frames} frames in 1 s, no test probe)`);
+            // 10 frames prove the loop runs; the Windows WebKit build renders WebGL in software, at 17 to 19 frames for a real game.
+            if (frames < 10) checks.push(`scene not running (${frames} frames in 1 s, no test probe)`);
         }
         if (state.waits) {
             if (state.smoke.readyState !== "waiting") checks.push(`engine start left the loader ${state.smoke.readyState}, expected waiting`);
