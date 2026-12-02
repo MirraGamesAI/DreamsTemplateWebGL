@@ -8,4 +8,6 @@
 *.woff2 binary
 *.zip binary
 *.gif binary
+*.webp binary
+*.avif binary
 *.mp4 binary
