@@ -18,6 +18,8 @@ Custom variables appear as fields in Player Settings > Resolution and Presentati
 | `MATCH_WEBGL_TO_CANVAS_SIZE` | Unity default (on) | `false` stops Unity from sizing the render target to the canvas |
 | `AUTO_SYNC_PERSISTENT_DATA_PATH` | on | Any value other than `true` or `1` turns off the automatic save of `Application.persistentDataPath` |
 | `DEVICE_PIXEL_RATIO` | device ratio | A positive number sets the render pixel ratio, for example `1` on slow phones; anything else keeps the device ratio |
+| `PARALLAX_BACKGROUND` | none | Path of the parallax background image, relative to `index.html`, for example `TemplateData/Background.webp`, see [PARALLAX.md](PARALLAX.md) |
+| `PARALLAX_FOREGROUND` | none | Path of the parallax foreground image with transparency, for example `TemplateData/Foreground.webp` |
 
 The rotate icon never shows on desktop, in YouTube mode, or on pages of `gamepix.`, `crazygames.`, `yandex.` or an `app-id=` address, which forbid it or show their own.
 

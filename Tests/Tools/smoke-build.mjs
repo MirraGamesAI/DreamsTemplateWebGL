@@ -22,9 +22,15 @@ if (!folders.length) {
 }
 const youtubeMock = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../Harness/ytgame-mock.js"), "utf8");
 
-// Records the loader state when the engine starts and on every hide() call, without changing what they do.
+// Records the loader state when the engine starts and on every hide() call, without changing what they do. Also counts
+// animation frame requests: a real game has no test probe, and its running main loop shows as a steady stream of them.
 function watchLoader() {
-    window.__smoke = { readyState: null, hides: [] };
+    window.__smoke = { readyState: null, hides: [], frames: 0 };
+    const nativeFrame = window.requestAnimationFrame;
+    window.requestAnimationFrame = function () {
+        window.__smoke.frames += 1;
+        return nativeFrame.apply(window, arguments);
+    };
     let current;
     Object.defineProperty(window, "pageLoader", {
         configurable: true,
@@ -125,7 +131,16 @@ for (const { name, browser } of await launchBrowsers(browserIndex >= 0 ? [argv[b
         const checks = [];
         if (state.loader !== "hidden") checks.push(`loader ${state.loader}`);
         if (!state.instance) checks.push("no unityGameInstance");
-        if (!state.probe || !(state.probe.frame > 0)) checks.push("scene not running");
+        if (state.probe) {
+            if (!(state.probe.frame > 0)) checks.push("scene not running");
+        } else {
+            // A real game: its main loop keeps asking for frames once the loader is gone.
+            const before = state.smoke.frames;
+            await page.waitForTimeout(1000);
+            const frames = (await page.evaluate(() => window.__smoke.frames)) - before;
+            // 10 frames prove the loop runs; the Windows WebKit build renders WebGL in software, at 17 to 19 frames for a real game.
+            if (frames < 10) checks.push(`scene not running (${frames} frames in 1 s, no test probe)`);
+        }
         if (state.waits) {
             if (state.smoke.readyState !== "waiting") checks.push(`engine start left the loader ${state.smoke.readyState}, expected waiting`);
             if (state.smoke.hides[0] !== "waiting") checks.push(`first hide() came in state ${state.smoke.hides[0]}, expected waiting`);

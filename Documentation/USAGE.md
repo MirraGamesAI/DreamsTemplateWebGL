@@ -6,7 +6,7 @@
 
 ### Loading screen and the game
 
-The loader shows at once: the Dreams logo assembles, the background icons drift closer as the build downloads, and the bar under the logo follows the download (85%) and the engine start (15%). While nothing moves for more than a second, the bar glows and a light glides along it, so a slow phone never looks frozen. By default the loader leaves when the engine runs.
+The loader shows at once: the Dreams logo assembles over a faint, still halftone of dots, and the bar under the logo follows the download (85%) and the engine start (15%). While nothing moves for more than a second, the bar glows and a light glides along it, so a slow phone never looks frozen. By default the loader leaves when the engine runs. Two optional images, set by `PARALLAX_BACKGROUND` and `PARALLAX_FOREGROUND`, add a moving scene of the game behind the loader, see [PARALLAX.md](PARALLAX.md).
 
 A game that needs time after the engine starts sets `LOADER_WAITS_FOR_GAME` to `true` and reports its own progress; the bar then splits 60% download, 10% engine and 30% game content. If the game never calls `hide()`, the loader leaves 180 seconds after the engine started. A `.jslib` plugin in the project:
 

@@ -8,18 +8,19 @@ Every check runs in Chromium (the installed Chrome), WebKit (the Playwright buil
 
 ```bash
 node Tests/Harness/serve.mjs --port 8123
-node Tests/Harness/checks.mjs shell background logo cutout progress liveness boot guards layout youtube resilience
+node Tests/Harness/checks.mjs shell background logo cutout progress liveness boot guards layout youtube resilience parallax
 ```
 
 | Check | Covers |
 | --- | --- |
-| `shell`, `background`, `logo`, `cutout` | Page structure, background grid, logo and the comet intro landing exactly on the brand icon |
+| `shell`, `background`, `logo`, `cutout` | Page structure, the still dot grid, logo and the comet intro landing exactly on the brand icon |
 | `progress`, `liveness` | Monotonic bar, stall creep, waits, failures, safety timeout, the glow beat during stalls |
 | `boot` | Template variables in Unity's config, engine notices as warnings, error handling, the alert guard |
 | `guards` | No scroll, zoom, selection, drag or context menu; text fields and Escape keep their defaults |
 | `layout` | Ratio boxes in the frame of every resize, the rotate icon and the portals that forbid it |
 | `youtube` | Pause, audio and input gates, zipped files under a script nonce, call order, progressive files |
 | `resilience` | No long tasks, blocked portal SDKs, offline failure and retry |
+| `parallax` | Images only with their variables, decoded before they fade in, covering every ratio, moving with progress, removed after the loader |
 
 ### Unity builds
 
@@ -36,4 +37,4 @@ Scenarios: `universal`, `uncompressed`, `logo-off`, `wait`, `portrait`, `youtube
 
 ### Media
 
-`node Tests/Tools/render-thumbnail.mjs` renders `UnityTemplate/thumbnail.png`. `node Tests/Tools/record-preview.mjs --ffmpeg <path>` records `Documentation/Media/preview.mp4` and `preview.gif` from a real build.
+`node Tests/Tools/render-thumbnail.mjs` renders `UnityTemplate/thumbnail.png`. `node Tests/Tools/render-fixtures.mjs --ffmpeg <path>` draws the parallax test images in `Tests/Harness/fixtures/`. `node Tests/Tools/record-preview.mjs --ffmpeg <path>` records `Documentation/Media/preview.mp4` and `preview.gif` from a real build.
