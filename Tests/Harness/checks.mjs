@@ -70,6 +70,182 @@ async function cornerDifferences(page, first, second, size) {
     }, { first: first.toString("base64"), second: second.toString("base64"), size });
 }
 
+// 1.1.1: the YouTube lifecycle when the platform acts first: the host audio capture redefines
+// window.AudioContext; a preroll pause arrives before any game script; the SDK dispatches its stored state again on each
+// subscription; the MirraSDK5 provider follows the pause through addPauseListener.
+async function youtubeStartup({ browser, name, base, fail }) {
+    const waitFor = async (page, label, predicate, timeout) => {
+        try {
+            await page.waitForFunction(predicate, null, { timeout: timeout || 20000 });
+            return true;
+        } catch (error) {
+            fail(`${label}: timed out waiting for ${predicate.toString()}`);
+            return false;
+        }
+    };
+
+    // The host audio capture: the template still loads, pauses and mutes through its master gains.
+    {
+        const label = `${name} audio capture`;
+        const context = await browser.newContext({ viewport: { width: 960, height: 540 } });
+        await context.addInitScript(recordAudio);
+        const page = await context.newPage();
+        const problems = [];
+        page.on("console", (message) => { if (message.type() === "error") problems.push(message.text()); });
+        page.on("pageerror", (error) => problems.push(error.message));
+        await page.goto(`${base}?YOUTUBE_PLAYABLES=true&ytAudioCapture=1&stall=200&hideAfter=300`, { waitUntil: "load" });
+        if (!await page.evaluate(() => !!window.playablesLifecycle)) {
+            fail(`${label}: playablesLifecycle missing (${problems.join("; ")})`);
+        } else if (await waitFor(page, label, () => window.unityGameInstance && window.unityGameInstance.Module.frames > 2)) {
+            await page.evaluate(() => window.pageLoader.hide());
+            await page.waitForFunction(() => window.pageLoader.state() === "hidden", null, { timeout: 20000 });
+            const result = await checkLifecycle(page, "window.unityGameInstance.Module.frames", fail, label);
+            console.log(`  youtube ${label}: ${result.contexts} audio contexts, frames ${result.frames.join(" / ")}`);
+        }
+        if (problems.length) fail(`${label}: ${problems.join("; ")}`);
+        await context.close();
+    }
+
+    // A read-only audio constructor: contexts are recorded on their first connection to their output, then pause and mute
+    // work as with the constructor wrap.
+    {
+        const label = `${name} locked audio constructor`;
+        const context = await browser.newContext({ viewport: { width: 960, height: 540 } });
+        await context.addInitScript(recordAudio);
+        const page = await context.newPage();
+        const problems = [];
+        page.on("console", (message) => { if (message.type() === "error") problems.push(message.text()); });
+        page.on("pageerror", (error) => problems.push(error.message));
+        await page.goto(`${base}?YOUTUBE_PLAYABLES=true&ytLockAudio=1&stall=200&hideAfter=300`, { waitUntil: "load" });
+        if (!await page.evaluate(() => !!window.playablesLifecycle)) {
+            fail(`${label}: playablesLifecycle missing (${problems.join("; ")})`);
+        } else if (await waitFor(page, label, () => window.unityGameInstance && window.unityGameInstance.Module.frames > 2) && await page.evaluate(() => typeof AudioContext === "function")) {
+            await page.evaluate(() => window.pageLoader.hide());
+            await page.waitForFunction(() => window.pageLoader.state() === "hidden", null, { timeout: 20000 });
+            const box = await page.evaluate(() => { const rect = document.getElementById("unity-canvas").getBoundingClientRect(); return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }; });
+            await page.mouse.click(box.x, box.y);
+            const read = () => page.evaluate(() => ({ state: window.__lockedAudio.state, gains: window.__audio.masters.filter((master) => master.context === window.__lockedAudio).map((master) => master.gain.value) }));
+            await page.evaluate(async () => {
+                window.__lockedAudio = new AudioContext();
+                // A silent source: the zero gain keeps the speakers quiet, and its connection to the output still
+                // records the context.
+                const tone = window.__lockedAudio.createOscillator();
+                const silence = window.__lockedAudio.createGain();
+                silence.gain.value = 0;
+                tone.connect(silence);
+                silence.connect(window.__lockedAudio.destination);
+                tone.start();
+                await window.__lockedAudio.resume();
+            });
+            await page.waitForTimeout(200);
+            const before = await read();
+            await page.evaluate(() => { window.ytgameMock.pause(); window.__lockedAudio.resume(); });
+            await page.waitForTimeout(300);
+            const paused = await read();
+            await page.evaluate(() => window.ytgameMock.setAudio(false));
+            const muted = await read();
+            await page.evaluate(() => { window.ytgameMock.setAudio(true); window.ytgameMock.resume(); });
+            // Firefox takes about 400 ms per AudioContext resume, longer under load.
+            await page.waitForFunction(() => window.__lockedAudio.state === "running", null, { timeout: 3000 }).catch(() => { });
+            const resumed = await read();
+            if (before.state !== "running" || before.gains.join() !== "1") fail(`${label}: before pause ${JSON.stringify(before)}`);
+            if (paused.state !== "suspended") fail(`${label}: audio during pause ${JSON.stringify(paused)}`);
+            if (muted.gains.join() !== "0") fail(`${label}: YouTube mute ${JSON.stringify(muted)}`);
+            if (resumed.state !== "running" || resumed.gains.join() !== "1") fail(`${label}: after resume ${JSON.stringify(resumed)}`);
+            console.log(`  youtube ${label}: ${[before, paused, muted, resumed].map((step) => step.state + " " + step.gains.join()).join(" / ")}`);
+        }
+        if (problems.length) fail(`${label}: ${problems.join("; ")}`);
+        await context.close();
+    }
+
+    // A preroll pause before any game script: nothing downloads, no engine frame runs, no game request finishes and no
+    // audio starts until resume; then the game loads and runs. Then duplicate and replayed events change nothing.
+    {
+        const label = `${name} paused at start`;
+        const context = await browser.newContext({ viewport: { width: 960, height: 540 } });
+        const page = await context.newPage();
+        const problems = [];
+        page.on("console", (message) => { if (message.type() === "error") problems.push(message.text()); });
+        page.on("pageerror", (error) => problems.push(error.message));
+        await page.goto(`${base}?YOUTUBE_PLAYABLES=true&ytPausedAtStart=1&stall=200&hideAfter=300`, { waitUntil: "load" });
+        const held = await page.evaluate(() => {
+            window.__fetched = 0;
+            fetch("TemplateData/favicon.svg").then((response) => response.text()).then(() => { window.__fetched += 1; });
+            if (typeof AudioContext === "function") {
+                window.__startAudio = new AudioContext();
+                window.__startAudio.resume();
+            }
+            return { paused: !!window.playablesLifecycle && window.playablesLifecycle.isPaused() };
+        });
+        await page.waitForTimeout(1500);
+        const after = await page.evaluate(() => ({
+            frames: window.unityGameInstance ? window.unityGameInstance.Module.frames || 0 : 0,
+            fetched: window.__fetched,
+            audio: window.__startAudio ? window.__startAudio.state : "none",
+        }));
+        if (!held.paused) fail(`${label}: playablesLifecycle not paused`);
+        if (after.frames !== 0) fail(`${label}: engine frames ran during the start pause ${after.frames}`);
+        if (after.fetched !== 0) fail(`${label}: a request finished during the start pause`);
+        if (after.audio === "running") fail(`${label}: audio started during the start pause`);
+        if (held.paused) {
+            await page.evaluate(() => window.ytgameMock.resume());
+            const resumed = await waitFor(page, `${label} resume`, () => window.unityGameInstance && window.unityGameInstance.Module.frames > 2 && window.__fetched === 1, 20000);
+            if (resumed) {
+                // Duplicate pauses, a replay on a new subscription, then one resume and another replay.
+                const frames = await page.evaluate(() => {
+                    window.ytgameMock.pause();
+                    window.ytgameMock.pause();
+                    window.ytgame.system.onPause(() => { });
+                    return window.unityGameInstance.Module.frames;
+                });
+                await page.waitForTimeout(300);
+                const duplicate = await page.evaluate(() => ({ frames: window.unityGameInstance.Module.frames, paused: window.playablesLifecycle.isPaused() }));
+                if (!duplicate.paused || duplicate.frames !== frames) fail(`${label}: duplicate pause ${JSON.stringify(duplicate)} from ${frames} frames`);
+                await page.evaluate(() => {
+                    window.ytgameMock.resume();
+                    window.ytgame.system.onResume(() => { });
+                });
+                await waitFor(page, `${label} duplicate resume`, () => !window.playablesLifecycle.isPaused() && window.unityGameInstance.Module.frames > 10, 5000);
+            }
+        }
+        if (problems.length) fail(`${label}: ${problems.join("; ")}`);
+        console.log(`  youtube ${label}: checked`);
+        await context.close();
+    }
+
+    // The provider contract: contractVersion 2 and addPauseListener with the current state at once, then each change.
+    {
+        const label = `${name} pause listener`;
+        const context = await browser.newContext({ viewport: { width: 960, height: 540 } });
+        const page = await context.newPage();
+        await page.goto(`${base}?YOUTUBE_PLAYABLES=true&ytPausedAtStart=1&stall=200&hideAfter=300`, { waitUntil: "load" });
+        const result = await page.evaluate(() => {
+            const lifecycle = window.playablesLifecycle;
+            if (!lifecycle || typeof lifecycle.addPauseListener !== "function") return { missing: true, version: lifecycle && lifecycle.contractVersion };
+            const seen = [];
+            const stop = lifecycle.addPauseListener((isPaused) => seen.push(isPaused));
+            const broken = lifecycle.addPauseListener(() => { throw new Error("listener failure"); });
+            window.ytgameMock.resume();
+            window.ytgameMock.pause();
+            window.ytgameMock.pause();
+            stop();
+            broken();
+            window.ytgameMock.resume();
+            window.ytgameMock.setAudio(false);
+            const events = lifecycle.history().map((entry) => entry.event + (entry.changed ? "" : "=") + (entry.value === undefined ? "" : ":" + entry.value));
+            return { version: lifecycle.contractVersion, seen, events };
+        });
+        // The SDK dispatches the stored pause again when the template subscribes onResume, and the audio state on its
+        // subscription; those repeats are recorded as unchanged ("=").
+        const expectedEvents = ["pause", "pause=", "audio=:true", "audio=:true", "resume", "pause", "pause=", "resume", "audio:false"];
+        if (result.missing) fail(`${label}: addPauseListener missing (contractVersion ${result.version})`);
+        else if (result.version !== 2 || JSON.stringify(result.seen) !== JSON.stringify([true, false, true])) fail(`${label}: ${JSON.stringify(result)}`);
+        else if (JSON.stringify(result.events) !== JSON.stringify(expectedEvents)) fail(`${label}: history ${result.events.join(", ")}`);
+        console.log(`  youtube ${label}: ${JSON.stringify(result)}`);
+        await context.close();
+    }
+}
+
 const checks = {
     // B1: no visible text, no page scroll, no console error, at desktop and phone sizes.
     async shell({ browser, name, base, fail }) {
@@ -828,6 +1004,8 @@ const checks = {
         console.log(`  youtube ${label}: ${result.contexts} audio contexts, frames ${result.frames.join(" / ")}`);
         if (problems.length) fail(`${label}: ${problems.join("; ")}`);
         await context.close();
+
+        await youtubeStartup({ browser, name, base, fail });
 
         // E2: zipped build files under the YouTube script policy, the platform calls in order, the loader leaving with
         // gameReady, a quiet console in release builds, the plain-file fallback, the bundled inflate, development builds.
