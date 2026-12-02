@@ -2,9 +2,13 @@
 
 One Dreams-branded Unity WebGL template for every portal, from Unity 2022.3 LTS to Unity 6.
 
-![The loading screen: the Dreams logo assembles, the bar fills and the game starts](Documentation/Media/preview.gif)
+![The plain loading screen: the Dreams logo assembles over the dots, the bar fills and the game starts](Documentation/Media/preview.gif)
 
-A calm, text-free loading screen: the Dreams logo assembles as its star flies in, a faint halftone of dots lies over the dark theme, and a bar in the logo colors shows the progress and stays visibly alive during long engine starts. A game can add its own moving scene: two images behind a dark veil that push in as the build loads, like a dimmed trailer. The page adapts to every resize and rotation in the same frame and passes the template-owned items of the WebGL publishing checklist. YouTube Playables and CrazyGames are one setting each. The same recording as video: [preview.mp4](Documentation/Media/preview.mp4).
+A calm, text-free loading screen: the Dreams logo assembles as its star flies in, a faint halftone of dots grows toward the bottom of the dark theme, and a bar in the logo colors shows the progress and stays visibly alive during long engine starts. The page adapts to every resize and rotation in the same frame and passes the template-owned items of the WebGL publishing checklist. YouTube Playables and CrazyGames are one setting each.
+
+![The same loader over a scene from Soccer Dash: the goal slides one way while the ball grows and slides the other](Documentation/Media/preview-soccer-dash.gif)
+
+A game can add its own moving scene: a background and a foreground image behind a dark veil. As the build loads, the camera pushes in and arcs around the scene, like a dimmed trailer. The first recording shows the plain template, the second Soccer Dash with its scene. Both as video: [preview.mp4](Documentation/Media/preview.mp4) and [preview-soccer-dash.mp4](Documentation/Media/preview-soccer-dash.mp4).
 
 ### Features
 
