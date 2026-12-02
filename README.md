@@ -4,7 +4,7 @@ One Dreams-branded Unity WebGL template for every portal, from Unity 2022.3 LTS 
 
 ![The loading screen: the Dreams logo assembles, the bar fills and the game starts](Documentation/Media/preview.gif)
 
-A calm, text-free loading screen: the Dreams logo assembles as its star flies in, a dark field of game icons drifts closer as the build downloads, and a bar in the logo colors shows the progress and stays visibly alive during long engine starts. The page adapts to every resize and rotation in the same frame and passes the template-owned items of the WebGL publishing checklist. YouTube Playables and CrazyGames are one setting each. The same recording as video: [preview.mp4](Documentation/Media/preview.mp4).
+A calm, text-free loading screen: the Dreams logo assembles as its star flies in, a faint halftone of dots lies over the dark theme, and a bar in the logo colors shows the progress and stays visibly alive during long engine starts. A game can add its own moving scene: two images behind a dark veil that push in as the build loads, like a dimmed trailer. The page adapts to every resize and rotation in the same frame and passes the template-owned items of the WebGL publishing checklist. YouTube Playables and CrazyGames are one setting each. The same recording as video: [preview.mp4](Documentation/Media/preview.mp4).
 
 ### Features
 
@@ -12,11 +12,12 @@ A calm, text-free loading screen: the Dreams logo assembles as its star flies in
 2. YouTube Playables mode in one setting
 3. Same-frame layout on resize and rotation
 4. Calm progress that never looks frozen
-5. No scroll, zoom, selection or popups
-6. Survives blocked storage and failed SDKs
-7. 19 KB gzip, no animation after load
+5. Optional parallax scene from two images
+6. No scroll, zoom, selection or popups
+7. Survives blocked storage and failed SDKs
+8. 19 KB gzip, no animation after load
 
-Detailed about variables - see [VARIABLES.md](Documentation/VARIABLES.md).
+Detailed about variables - see [VARIABLES.md](Documentation/VARIABLES.md). Detailed about the parallax scene - see [PARALLAX.md](Documentation/PARALLAX.md).
 
 ### Performance
 
