@@ -1,7 +1,9 @@
 // Stand-in for Unity's loader. createUnityInstance downloads the files named in the config with real progress, waits
 // like the engine compiling, then runs a 2D "game" on the canvas. Page query options:
 // stall (ms after downloads, default 1500), fail (download | engine), hideAfter (ms after start, default 2000; the game
-// reports content progress and calls pageLoader.hide(), like PageLoader.jslib, or ytgame.game.gameReady() on YouTube).
+// reports content progress and calls pageLoader.hide(), like PageLoader.jslib, or ytgame.game.gameReady() on YouTube),
+// revalidate (every build file is requested with If-None-Match like Unity's data cache on a repeat launch; a 304 counts
+// as the cached copy).
 (function () {
     "use strict";
 
@@ -13,6 +15,7 @@
     var stall = number("stall", 1500);
     var fail = options.get("fail") || "none";
     var hideAfter = number("hideAfter", 2000);
+    var revalidate = options.has("revalidate");
 
     window.fakeUnity = { progress: [], calls: [] };
 
@@ -21,7 +24,10 @@
     }
 
     function download(url, onBytes) {
-        return fetch(url).then(function (response) {
+        var init = revalidate ? { headers: { "If-None-Match": "\"fake\"" } } : undefined;
+        return fetch(url, init).then(function (response) {
+            // Unity's data cache serves its IndexedDB copy on a 304; the fake engine only needs the size.
+            if (revalidate && response.status === 304) return onBytes(1, 1);
             if (!response.ok) throw new Error("Failed to download file " + url);
             var total = Number(response.headers.get("Content-Length")) || 0;
             if (!response.body) return response.arrayBuffer().then(function (buffer) { onBytes(buffer.byteLength, buffer.byteLength); });

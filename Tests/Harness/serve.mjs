@@ -9,7 +9,7 @@
 // Like Unity, a custom variable exists only when it is set; an unset one is undefined, not empty. unity=2022 switches
 // the built-in variables from the Unity 6.6 set to the 2022.3 set.
 // Lower-case keys drive the fake engine, read by fake-loader.js: stall, fail (download | engine), hideAfter, safety,
-// speed (bytes per second), size (data bytes), nozip (every Build/*.zip answers 404), nonce (every page script tag gets
+// revalidate (build files answer 304 to the engine's cache check), speed (bytes per second), size (data bytes), nozip (every Build/*.zip answers 404), nonce (every page script tag gets
 // this nonce and the page a policy that runs only scripts carrying it, as YouTube serves the page).
 import http from "node:http";
 import fs from "node:fs";
@@ -179,6 +179,11 @@ function handle(request, response) {
         if (!bytes) {
             response.writeHead(404, { "Content-Type": "text/plain" });
             return response.end("not found");
+        }
+        // A cache check from the fake engine's revalidate option: the file is unchanged.
+        if (request.headers["if-none-match"] === "\"fake\"") {
+            response.writeHead(304, { ETag: "\"fake\"", "Cache-Control": "no-cache" });
+            return response.end();
         }
         if (isZip) return stream(response, zipSingle(name.slice(0, -4), bytes), "application/zip", speed);
         return stream(response, bytes, name.endsWith(".js") ? contentTypes[".js"] : name.endsWith(".wasm") ? "application/wasm" : "application/octet-stream", speed);

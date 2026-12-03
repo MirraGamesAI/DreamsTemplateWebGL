@@ -4,7 +4,7 @@ Every check runs in Chromium (the installed Chrome), WebKit (the Playwright buil
 
 ### Harness without Unity
 
-`Tests/Harness/serve.mjs` preprocesses `UnityTemplate/index.html` the way Unity does, failing on an undefined variable like Unity, and serves a scripted fake engine, so the loading screen can be checked in seconds. Upper-case query keys set template variables (`?SHOW_LOGO=false`), lower-case keys drive the fake engine (`stall`, `fail`, `hideAfter`, `speed`, `nozip`, `nonce`).
+`Tests/Harness/serve.mjs` preprocesses `UnityTemplate/index.html` the way Unity does, failing on an undefined variable like Unity, and serves a scripted fake engine, so the loading screen can be checked in seconds. Upper-case query keys set template variables (`?SHOW_LOGO=false`), lower-case keys drive the fake engine (`stall`, `fail`, `hideAfter`, `revalidate`, `speed`, `nozip`, `nonce`).
 
 ```bash
 node Tests/Harness/serve.mjs --port 8123
@@ -14,7 +14,7 @@ node Tests/Harness/checks.mjs shell background logo cutout progress liveness boo
 | Check | Covers |
 | --- | --- |
 | `shell`, `background`, `logo`, `cutout` | Page structure, the still dot grid, logo and the comet intro landing exactly on the brand icon |
-| `progress`, `liveness` | Monotonic bar, stall creep, waits, failures, safety timeout, the glow beat during stalls |
+| `progress`, `liveness` | Monotonic bar, stall creep, waits, failures, a 304 cache revalidation, safety timeout, the glow beat during stalls |
 | `boot` | Template variables in Unity's config, engine notices as warnings, error handling, the alert guard |
 | `guards` | No scroll, zoom, selection, drag or context menu; text fields and Escape keep their defaults |
 | `layout` | Ratio boxes in the frame of every resize, the rotate icon and the portals that forbid it |
