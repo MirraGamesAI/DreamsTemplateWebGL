@@ -626,6 +626,8 @@
     // A failed build file download never reaches the engine's error handling in Unity 2022.3 on Firefox and Safari: the
     // loader prints "Failed to download file" and waits forever. The page watches the downloads itself: a build file
     // that fails before the engine runs shows the retry icon. Unity loaders do not retry, so a failure is final.
+    // A 304 is no failure: with data caching on, Unity revalidates its IndexedDB copy with its own If-None-Match or
+    // If-Modified-Since request, and the server answers 304 Not Modified on every launch after the first.
     function watchBuildDownloads(unityConfig, isStarted, onFailure) {
         var nativeFetch = window.fetch;
         if (typeof nativeFetch !== "function") return;
@@ -639,7 +641,7 @@
             var url = typeof resource === "string" ? resource : resource && resource.url;
             if (!url || !files[absolute(url)] || isStarted()) return promise;
             promise.then(function (response) {
-                if (!response.ok && !isStarted()) {
+                if (!response.ok && response.status !== 304 && !isStarted()) {
                     console.error("[Dreams template] Download failed with HTTP " + response.status + ": " + url);
                     onFailure();
                 }

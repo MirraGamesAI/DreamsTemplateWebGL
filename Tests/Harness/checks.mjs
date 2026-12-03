@@ -519,6 +519,7 @@ const checks = {
             { label: "default", query: "?stall=1500", end: "hidden" },
             { label: "stall", query: "?stall=8000", end: "hidden", creep: true },
             { label: "wait", query: "?LOADER_WAITS_FOR_GAME=true&hideAfter=3000&stall=500", end: "hidden", holds: true },
+            { label: "revalidate", query: "?revalidate=1&stall=500", end: "hidden" },
             { label: "fail-download", query: "?fail=download", end: "failed", expectErrors: true },
             { label: "fail-engine", query: "?fail=engine&stall=500", end: "failed", expectErrors: true },
             { label: "safety", query: "?LOADER_WAITS_FOR_GAME=true&hideAfter=-1&safety=2000&stall=300", end: "hidden" },
