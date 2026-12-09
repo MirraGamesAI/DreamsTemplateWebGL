@@ -21,7 +21,7 @@ A game can add its own moving scene: a background and a foreground image behind 
 7. Survives blocked storage and failed SDKs
 8. 19 KB gzip, no animation after load
 
-Detailed about variables - see [VARIABLES.md](Documentation/VARIABLES.md). Detailed about the parallax scene - see [PARALLAX.md](Documentation/PARALLAX.md).
+Detailed about variables - see [VARIABLES.md](Documentation/VARIABLES.md), in Russian [VARIABLES-russian.md](Documentation/VARIABLES-russian.md). Detailed about the parallax scene - see [PARALLAX.md](Documentation/PARALLAX.md), in Russian [PARALLAX-russian.md](Documentation/PARALLAX-russian.md).
 
 ### Performance
 
@@ -58,4 +58,4 @@ window.pageLoader.setContentProgress(0.5);
 window.pageLoader.hide();
 ```
 
-Detailed about usage - see [USAGE.md](Documentation/USAGE.md). Detailed about testing - see [TESTING.md](Documentation/TESTING.md).
+Detailed about usage - see [USAGE.md](Documentation/USAGE.md), in Russian [USAGE-russian.md](Documentation/USAGE-russian.md). Detailed about testing - see [TESTING.md](Documentation/TESTING.md).
