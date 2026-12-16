@@ -20,7 +20,7 @@ public static class TemplateBuild
 
     private static readonly string[] Variables =
     {
-        "PAGE_TITLE", "CRAZYGAMES_SDK", "YOUTUBE_PLAYABLES", "SHOW_LOGO", "LOADER_WAITS_FOR_GAME", "PORTRAIT_ONLY",
+        "PAGE_TITLE", "CRAZYGAMES_SDK", "GAMEDISTRIBUTION_GAME_ID", "YOUTUBE_PLAYABLES", "SHOW_LOGO", "LOADER_WAITS_FOR_GAME", "PORTRAIT_ONLY",
         "LANDSCAPE_ONLY", "MOBILE_PORTRAIT_ASPECT_RATIO", "MOBILE_LANDSCAPE_ASPECT_RATIO", "DESKTOP_ASPECT_RATIO",
         "DESKTOP_MAX_ASPECT_RATIO", "MATCH_WEBGL_TO_CANVAS_SIZE", "AUTO_SYNC_PERSISTENT_DATA_PATH", "DEVICE_PIXEL_RATIO",
     };
@@ -50,6 +50,7 @@ public static class TemplateBuild
             ["logo-off"] = new Scenario { Values = With("SHOW_LOGO", "false") },
             ["wait"] = new Scenario { Values = With("LOADER_WAITS_FOR_GAME", "true") },
             ["portrait"] = new Scenario { Values = With("PORTRAIT_ONLY", "true", "DESKTOP_ASPECT_RATIO", "9/16", "MOBILE_LANDSCAPE_ASPECT_RATIO", "9/16") },
+            ["gamedistribution"] = new Scenario { Values = With("GAMEDISTRIBUTION_GAME_ID", "0123456789abcdef0123456789abcdef") },
             // The MirraSDK5 YouTube build processor disables compression and zips .data and .wasm after the build;
             // build-matrix.mjs does the zipping here.
             ["youtube"] = new Scenario { Compression = WebGLCompressionFormat.Disabled, DecompressionFallback = false, Values = With("YOUTUBE_PLAYABLES", "true") },

@@ -9,6 +9,9 @@
 // Like Unity, a custom variable exists only when it is set; an unset one is undefined, not empty. unity=2022 switches
 // the built-in variables from the Unity 6.6 set to the 2022.3 set.
 // Lower-case keys drive the fake engine, read by fake-loader.js: stall, fail (download | engine), hideAfter, safety,
+// prerollStart and prerollPlay (the preroll limits in ms), the gd... keys of gdsdk-mock.js, gdSnippet (GameDistribution's
+// own snippet in the page: before or after the template's script, unnamed: before it and without the script id, loaded:
+// before it and already run, declared: before it with var GD_OPTIONS, which no script can intercept),
 // revalidate (build files answer 304 to the engine's cache check), speed (bytes per second), size (data bytes), nozip (every Build/*.zip answers 404), nonce (every page script tag gets
 // this nonce and the page a policy that runs only scripts carrying it, as YouTube serves the page).
 import http from "node:http";
@@ -142,14 +145,27 @@ function serveStatic(response, root, relative) {
     fs.createReadStream(file).pipe(response);
 }
 
+// A GameDistribution snippet that someone adds to index.html, with its own options; window.snippetEvents lists its events.
+function gameDistributionSnippet(kind) {
+    const options = `window.snippetEvents = []; ${kind === "declared" ? "var GD_OPTIONS" : `window["GD_OPTIONS"]`} = { gameId: "snippet", onEvent: function (event) { window.snippetEvents.push(event.name); } };`;
+    if (kind === "loaded") return `<script>${options}</script>\n<script src="Harness/gdsdk-mock.js"></script>`;
+    // The unnamed tag keeps the real address, which the check answers with the mock.
+    const tag = kind === "unnamed" ? `js.src = "https://html5.api.gamedistribution.com/main.min.js";` : `if (d.getElementById(id)) return; js.id = id; js.src = "Harness/gdsdk-mock.js";`;
+    return `<script>${options} (function (d, s, id) { var js = d.createElement(s), first = d.getElementsByTagName(s)[0]; ${tag} first.parentNode.insertBefore(js, first); }(document, "script", "gamedistribution-jssdk"));</script>`;
+}
+
 function servePage(response, query) {
     let html = preprocess(fs.readFileSync(path.join(templateRoot, "index.html"), "utf8"), variablesFrom(query));
     // The real YouTube SDK needs the YouTube frame; the harness answers with a local mock instead.
     html = html.replace("https://www.youtube.com/game_api/v1", "Harness/ytgame-mock.js");
     html = html.replace("https://sdk.crazygames.com/crazygames-sdk-v3.js", "Harness/crazygames-mock.js");
+    const snippet = query.get("gdSnippet");
+    if (snippet) html = html.replace(/<script src="TemplateData\/gamedistribution\.js"[^>]*><\/script>/, (tag) => snippet === "after" ? tag + gameDistributionSnippet(snippet) : gameDistributionSnippet(snippet) + tag);
     const overrides = {};
     if (query.has("safety")) overrides.safetyTimeoutMs = Number(query.get("safety"));
-    if (Object.keys(overrides).length) html = html.replace("</head>", `<script>window.dreamsTemplateOverrides = ${JSON.stringify(overrides)};</script>\n</head>`);
+    if (query.has("prerollStart")) overrides.prerollStartLimitMs = Number(query.get("prerollStart"));
+    if (query.has("prerollPlay")) overrides.prerollPlayLimitMs = Number(query.get("prerollPlay"));
+    if (Object.keys(overrides).length) html = html.replace("<head>", `<head>\n<script>window.dreamsTemplateOverrides = ${JSON.stringify(overrides)};</script>`);
     const headers = { "Content-Type": contentTypes[".html"], "Cache-Control": "no-store" };
     // YouTube serves the page with a nonce on every script tag and a policy that runs only scripts carrying it.
     const nonce = query.get("nonce");
@@ -172,6 +188,12 @@ function handle(request, response) {
     if (pathname === "/" || pathname === "/index.html") return servePage(response, query);
     if (pathname === "/Build/fake.loader.js") return serveStatic(response, here, "fake-loader.js");
     if (pathname.startsWith("/Harness/")) return serveStatic(response, here, pathname.slice("/Harness/".length));
+    if (pathname === "/TemplateData/gamedistribution.js") {
+        // The real GameDistribution SDK requests ads from its servers; the harness answers with a local mock instead.
+        const script = fs.readFileSync(path.join(templateRoot, "TemplateData/gamedistribution.js"), "utf8");
+        response.writeHead(200, { "Content-Type": contentTypes[".js"], "Cache-Control": "no-store" });
+        return response.end(script.replace("https://html5.api.gamedistribution.com/main.min.js", pageQuery.has("gdBlocked") ? "Harness/blocked.js" : "Harness/gdsdk-mock.js"));
+    }
     if (pathname.startsWith("/Build/")) {
         const name = pathname.slice("/Build/".length);
         const isZip = name.endsWith(".zip");

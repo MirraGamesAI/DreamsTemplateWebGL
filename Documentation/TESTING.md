@@ -4,11 +4,11 @@ Every check runs in Chromium (the installed Chrome), WebKit (the Playwright buil
 
 ### Harness without Unity
 
-`Tests/Harness/serve.mjs` preprocesses `UnityTemplate/index.html` the way Unity does, failing on an undefined variable like Unity, and serves a scripted fake engine, so the loading screen can be checked in seconds. Upper-case query keys set template variables (`?SHOW_LOGO=false`), lower-case keys drive the fake engine (`stall`, `fail`, `hideAfter`, `revalidate`, `speed`, `nozip`, `nonce`).
+`Tests/Harness/serve.mjs` preprocesses `UnityTemplate/index.html` the way Unity does, failing on an undefined variable like Unity, and serves a scripted fake engine, so the loading screen can be checked in seconds. Upper-case query keys set template variables (`?SHOW_LOGO=false`), lower-case keys drive the fake engine (`stall`, `fail`, `hideAfter`, `revalidate`, `speed`, `nozip`, `nonce`) and the GameDistribution mock (`gdAd`, `gdReady` and the others listed in `gdsdk-mock.js`).
 
 ```bash
 node Tests/Harness/serve.mjs --port 8123
-node Tests/Harness/checks.mjs shell background logo cutout progress liveness boot guards layout youtube resilience parallax
+node Tests/Harness/checks.mjs shell background logo cutout progress liveness boot guards layout youtube resilience parallax preroll
 ```
 
 | Check | Covers |
@@ -21,6 +21,7 @@ node Tests/Harness/checks.mjs shell background logo cutout progress liveness boo
 | `youtube` | Pause, audio and input gates, zipped files under a script nonce, call order, progressive files |
 | `resilience` | No long tasks, blocked portal SDKs, offline failure and retry |
 | `parallax` | Images only with their variables, decoded before they fade in, covering every ratio, moving with progress, removed after the loader |
+| `preroll` | The GameDistribution ad over the download, the engine held until it ends, every way an ad can fail, later ads of a game SDK, one SDK copy with another GameDistribution snippet in the page, no SDK on other pages, a YouTube page unchanged by the field and with the YouTube SDK first |
 
 ### Unity builds
 
@@ -29,11 +30,11 @@ node Tests/Harness/checks.mjs shell background logo cutout progress liveness boo
 ```bash
 node Tests/Tools/build-matrix.mjs --version 2022.3.62f3,6000.6.7f1 --scenario universal,youtube
 node Tests/Tools/smoke-build.mjs Tests/Builds/6000.6.7f1/universal Tests/Builds/6000.6.7f1/youtube
-node Tests/Tools/browser-checks.mjs layout youtube stress
+node Tests/Tools/browser-checks.mjs layout youtube stress preroll
 node Tests/Tools/size-budget.mjs
 ```
 
-Scenarios: `universal`, `uncompressed`, `logo-off`, `wait`, `portrait`, `youtube`, `progressive`, `youtube-progressive` and `unregistered` (a project that never registered the variables). `smoke-build.mjs` loads builds and drives real input; `browser-checks.mjs` checks the layout against Unity's render size, the YouTube lifecycle on the real engine, and hard conditions such as pixel ratio 3, a 0x0 frame, blocked storage and an offline engine download.
+Scenarios: `universal`, `uncompressed`, `logo-off`, `wait`, `portrait`, `gamedistribution`, `youtube`, `progressive`, `youtube-progressive` and `unregistered` (a project that never registered the variables). `smoke-build.mjs` loads builds and drives real input; `browser-checks.mjs` checks the layout against Unity's render size, the YouTube lifecycle and the GameDistribution preroll on the real engine, and hard conditions such as pixel ratio 3, a 0x0 frame, blocked storage and an offline engine download.
 
 ### Media
 

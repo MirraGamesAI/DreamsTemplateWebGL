@@ -6,6 +6,7 @@ Custom variables appear as fields in Player Settings > Resolution and Presentati
 | --- | --- | --- |
 | `YOUTUBE_PLAYABLES` | off | YouTube Playables mode: the YouTube SDK is the first script, `.data` and `.wasm` load from `<file>.zip`, the YouTube pause, audio and lifecycle rules apply, and the loader waits for `gameReady` |
 | `CRAZYGAMES_SDK` | off | Loads the CrazyGames SDK v3 as the first script. Ignored when `YOUTUBE_PLAYABLES` is on |
+| `GAMEDISTRIBUTION_GAME_ID` | none | Game ID from the GameDistribution developer panel. On GameDistribution pages an interstitial plays while the build downloads, see [USAGE.md](USAGE.md); other pages ignore it. Ignored when `YOUTUBE_PLAYABLES` is on |
 | `SHOW_LOGO` | shown | `false` hides the Dreams logo; the progress bar moves to the screen center |
 | `LOADER_WAITS_FOR_GAME` | off | The loader stays until the game calls `window.pageLoader.hide()`, with content progress from `setContentProgress` |
 | `PAGE_TITLE` | Product Name | Page title |

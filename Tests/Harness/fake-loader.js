@@ -2,6 +2,8 @@
 // like the engine compiling, then runs a 2D "game" on the canvas. Page query options:
 // stall (ms after downloads, default 1500), fail (download | engine), hideAfter (ms after start, default 2000; the game
 // reports content progress and calls pageLoader.hide(), like PageLoader.jslib, or ytgame.game.gameReady() on YouTube),
+// The config's preRun and monitorRunDependencies hooks run like in Emscripten: the engine starts when no run dependency
+// is left, and the data file holds one of them while it downloads.
 // revalidate (every build file is requested with If-None-Match like Unity's data cache on a repeat launch; a 304 counts
 // as the cached copy).
 (function () {
@@ -120,6 +122,17 @@
         progress(0);
 
         var module = { canvas: canvas, devicePixelRatio: config.devicePixelRatio, preMainLoop: config.preMainLoop };
+        var dependencies = 0;
+        var onDependenciesMet = null;
+        function dependenciesChanged(change) {
+            dependencies += change;
+            if (config.monitorRunDependencies) config.monitorRunDependencies(dependencies);
+            if (dependencies === 0 && onDependenciesMet) onDependenciesMet();
+        }
+        module.addRunDependency = function () { dependenciesChanged(1); };
+        module.removeRunDependency = function () { dependenciesChanged(-1); };
+        (config.preRun || []).forEach(function (hook) { hook(module); });
+        module.addRunDependency("dataUrl");
         var instance = {
             Module: module,
             SendMessage: function () { window.fakeUnity.calls.push(Array.prototype.slice.call(arguments)); },
@@ -136,6 +149,13 @@
                 progress(sumTotal > 0 ? 0.9 * sumLoaded / sumTotal : 0);
             });
         })).then(function () {
+            window.fakeUnity.downloadedAt = performance.now();
+            return new Promise(function (resolve) {
+                onDependenciesMet = resolve;
+                module.removeRunDependency("dataUrl");
+            });
+        }).then(function () {
+            window.fakeUnity.startedAt = performance.now();
             return wait(stall);
         }).then(function () {
             if (fail === "engine") throw new Error("Engine failed to start");
