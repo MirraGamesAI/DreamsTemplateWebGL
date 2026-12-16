@@ -1,6 +1,6 @@
 // Browser checks on real Unity builds from build-matrix.mjs, in Chromium, WebKit and Firefox.
 // Usage: node Tests/Tools/browser-checks.mjs <check ...> [--version 2022.3.62f3,6000.6.7f1]
-// Checks: layout (D3), youtube (E1, E2), stress (F4). Builds are read from Tests/Builds/<version>/<scenario>. Exits 1 when a check fails, 2 when
+// Checks: layout (D3), youtube (E1, E2), stress (F4), preroll (1.2.0). Builds are read from Tests/Builds/<version>/<scenario>. Exits 1 when a check fails, 2 when
 // no check is named or a build is missing.
 import fs from "node:fs";
 import path from "node:path";
@@ -15,13 +15,15 @@ const versionIndex = argv.indexOf("--version");
 const versions = versionIndex >= 0 ? argv[versionIndex + 1].split(",") : ["2022.3.62f3", "6000.6.7f1"];
 const selected = argv.filter((value, index) => !value.startsWith("--") && !(versionIndex >= 0 && index === versionIndex + 1));
 if (!selected.length) {
-    console.log("No check named. Checks: layout, youtube, stress.");
+    console.log("No check named. Checks: layout, youtube, stress, preroll.");
     process.exit(2);
 }
 
 const phone = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36";
 const gameOrigin = "https://game.dreams-template.test/";
 const youtubeSdk = "https://www.youtube.com/game_api/v1";
+const gameDistributionSdk = "https://html5.api.gamedistribution.com/main.min.js";
+const gameDistributionMock = fs.readFileSync(path.join(repository, "Tests", "Harness", "gdsdk-mock.js"), "utf8");
 const youtubeMock = fs.readFileSync(path.join(repository, "Tests", "Harness", "ytgame-mock.js"), "utf8");
 
 function buildFolder(version, scenario) {
@@ -105,6 +107,52 @@ function checkScreen(state, fail, label) {
 }
 
 const checks = {
+    // 1.2.0: on a real engine the preroll holds the start while every build file downloads: no Unity code runs and no
+    // audio context exists until the ad ends, then the scene runs. Without the switch the same build starts with no ad.
+    async preroll({ browser, name, version, fail }) {
+        const server = await serveFolder(buildFolder(version, "gamedistribution"));
+        try {
+            for (const isPortal of [true, false]) {
+                const label = `${name} ${version} ${isPortal ? "GameDistribution" : "other page"}`;
+                const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+                await context.addInitScript(() => {
+                    window.__contexts = 0;
+                    for (const key of ["AudioContext", "webkitAudioContext"]) {
+                        const Native = window[key];
+                        if (typeof Native !== "function") continue;
+                        window[key] = function () { window.__contexts++; return new Native(...arguments); };
+                        window[key].prototype = Native.prototype;
+                    }
+                });
+                const page = await context.newPage();
+                const problems = [];
+                const finished = [];
+                page.on("console", (message) => { if (message.type() === "error") problems.push(`console: ${message.text()}`); });
+                page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
+                page.on("requestfinished", (request) => { if (/\/Build\//.test(request.url())) finished.push(request.url()); });
+                await page.route(gameDistributionSdk, (route) => route.fulfill({ contentType: "text/javascript", body: gameDistributionMock }));
+                // The ad outlasts the local download and the WebAssembly compilation.
+                await page.goto(server.url + (isPortal ? "?mirraPlatform=GameDistribution&gdDuration=9000" : ""), { waitUntil: "load" });
+                if (isPortal) {
+                    await page.waitForFunction(() => window.dreamsPreroll && window.dreamsPreroll.state() === "playing", null, { timeout: 20000 });
+                    await page.waitForTimeout(8000);
+                    const during = await page.evaluate(() => ({ preroll: window.dreamsPreroll.state(), instance: !!window.unityGameInstance, probe: !!window.templateProbe, contexts: window.__contexts, loader: window.pageLoader.state() }));
+                    if (during.preroll !== "playing" || during.instance || during.probe || during.contexts || during.loader !== "loading" || finished.length < 4) fail(`${label}: during the ad ${JSON.stringify({ ...during, files: finished.length })}`);
+                }
+                const adEnd = Date.now();
+                await page.waitForFunction(() => window.pageLoader.state() === "hidden" && window.templateProbe && window.templateProbe.frame > 2, null, { timeout: 60000 }).catch(() => fail(`${label}: the scene did not start`));
+                const after = await page.evaluate(() => ({ ads: window.gdsdkMock ? window.gdsdkMock.log.join(", ") : "none", frame: window.templateProbe ? window.templateProbe.frame : 0 }));
+                if (after.ads !== (isPortal ? "show interstitial, open interstitial, close interstitial" : "none")) fail(`${label}: ${JSON.stringify(after)}`);
+                for (const problem of problems) fail(`${label}: ${problem}`);
+                console.log(`  preroll ${label}: ${finished.length} build files, scene running ${((Date.now() - adEnd) / 1000).toFixed(1)} s later`);
+                await page.unrouteAll({ behavior: "ignoreErrors" });
+                await context.close();
+            }
+        } finally {
+            server.close();
+        }
+    },
+
     // D3: on real builds the canvas is the ratio box, centered, in the frame of every resize; Unity's Screen size equals
     // the canvas size times the pixel ratio once it settles; the rotate overlay follows orientation on phones only and
     // never inside a CrazyGames page.

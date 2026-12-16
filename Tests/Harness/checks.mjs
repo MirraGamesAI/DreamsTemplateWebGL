@@ -1,6 +1,6 @@
 // Harness checks of the loading experience, in Chromium, WebKit and Firefox.
 // Usage: node Tests/Harness/checks.mjs <check ...> [--shots <folder>]
-// Checks: shell (B1), background (dots, 1.1.0), logo (B3), cutout (comet intro), progress (B4), liveness (B6), boot (D1), guards (D2), layout (D3), youtube (E1, E2), resilience (F4), parallax (1.1.0).
+// Checks: shell (B1), background (dots, 1.1.0), logo (B3), cutout (comet intro), progress (B4), liveness (B6), boot (D1), guards (D2), layout (D3), youtube (E1, E2), resilience (F4), parallax (1.1.0), preroll (1.2.0).
 import path from "node:path";
 import fs from "node:fs";
 import { startServer } from "./serve.mjs";
@@ -12,7 +12,7 @@ const shotsIndex = argv.indexOf("--shots");
 const shots = shotsIndex >= 0 ? argv[shotsIndex + 1] : null;
 const selected = argv.filter((value, index) => !value.startsWith("--") && !(shotsIndex >= 0 && index === shotsIndex + 1));
 if (!selected.length) {
-    console.log("No check named. Checks: shell, background, logo, cutout, progress, liveness, boot, guards, layout, youtube, resilience, parallax.");
+    console.log("No check named. Checks: shell, background, logo, cutout, progress, liveness, boot, guards, layout, youtube, resilience, parallax, preroll.");
     process.exit(2);
 }
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -32,6 +32,7 @@ async function open(browser, url, viewport, options = {}) {
     page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
     page.on("requestfailed", (request) => problems.push(`requestfailed: ${request.url()}`));
     page.on("response", (response) => { if (response.status() >= 400 && !options.allow404) problems.push(`http ${response.status()}: ${response.url()}`); });
+    if (options.gameDistributionMock) await page.route("https://html5.api.gamedistribution.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: fs.readFileSync(new URL("./gdsdk-mock.js", import.meta.url), "utf8") }));
     await page.goto(url, { waitUntil: "load" });
     return { context, page, problems };
 }
@@ -1256,6 +1257,186 @@ const checks = {
             const left = await page.evaluate(() => document.querySelectorAll(".dreams-parallax").length);
             if (images.length || left) fail(`${label}: ${images.length} image requests, ${left} images`);
             if (problems.length) fail(`${label}: ${problems.join("; ")}`);
+            await context.close();
+        }
+    },
+
+    // 1.2.0: the GameDistribution preroll. The ad plays while the build downloads, and the engine starts after it; the
+    // game starts in time whatever the ad does; a game SDK that comes later gets the events of its own ads; a page that
+    // is not GameDistribution, or a build without the game ID, never loads the SDK.
+    async preroll({ browser, name, base, fail }) {
+        const viewport = { width: 960, height: 540 };
+        const local = "GAMEDISTRIBUTION_GAME_ID=0123456789abcdef&mirraPlatform=GameDistribution&stall=100&size=1000000";
+        const read = (page) => page.evaluate(() => ({
+            preroll: window.dreamsPreroll ? window.dreamsPreroll.state() : "none",
+            ads: window.gdsdkMock ? window.gdsdkMock.log.join(", ") : "none",
+            started: window.fakeUnity ? window.fakeUnity.startedAt || 0 : 0,
+            downloaded: window.fakeUnity ? window.fakeUnity.downloadedAt || 0 : 0,
+            tag: !!document.getElementById("gamedistribution-jssdk"),
+            loader: window.pageLoader.state(),
+        }));
+        const run = async (label, query, options, inspect) => {
+            const { context, page, problems } = await open(browser, base + "?" + query, viewport, options);
+            const warnings = [];
+            page.on("console", (message) => { if (message.type() === "warning") warnings.push(message.text()); });
+            try {
+                await inspect(page, warnings);
+            } catch (error) {
+                fail(`${name} ${label}: ${error.message.split("\n")[0]} ${JSON.stringify(await read(page))}`);
+            }
+            const unexpected = problems.filter((problem) => !(options.blocked && /blocked\.js|Failed to load resource/.test(problem)));
+            for (const problem of unexpected) fail(`${name} ${label}: ${problem}`);
+            await context.close();
+        };
+        const hidden = (page) => page.waitForFunction(() => window.pageLoader.state() === "hidden", null, { timeout: 15000 });
+
+        await run("ad during the download", local + "&gdDuration=3000", {}, async (page) => {
+            await page.waitForFunction(() => window.dreamsPreroll.state() === "playing" && window.fakeUnity && window.fakeUnity.downloadedAt, null, { timeout: 10000 });
+            await page.waitForTimeout(400);
+            const during = await read(page);
+            const covers = await page.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2).id);
+            await shot(page, `preroll-${name}`);
+            if (during.started || during.loader !== "loading" || covers !== "gdsdk__advertisement") fail(`${name}: during the ad ${JSON.stringify({ ...during, covers })}`);
+            await hidden(page);
+            const after = await read(page);
+            const gameId = await page.evaluate(() => window.gdsdkMock.options.gameId);
+            if (after.ads !== "show interstitial, open interstitial, close interstitial" || !(after.started > after.downloaded) || gameId !== "0123456789abcdef") fail(`${name}: after the ad ${JSON.stringify({ ...after, gameId })}`);
+            console.log(`  preroll ${name}: downloaded at ${Math.round(after.downloaded)} ms, engine started after the ad at ${Math.round(after.started)} ms`);
+        });
+
+        // The game SDK sets its options after the preroll, finds GD loaded, hears SDK_READY, and its rewarded ad reaches it.
+        await run("later game SDK", local + "&gdDuration=300", {}, async (page) => {
+            await hidden(page);
+            const result = await page.evaluate(async () => {
+                const events = [];
+                window.GD_OPTIONS = { gameId: "game", onEvent: (event) => events.push(event.name) };
+                await new Promise((resolve) => setTimeout(resolve, 100));
+                const second = await window.gdsdk.showAd("interstitial").then(() => "shown", (error) => String(error));
+                await window.gdsdk.showAd("rewarded");
+                return { events: events.join(), second, options: window.GD_OPTIONS.gameId, tag: !!document.getElementById("gamedistribution-jssdk") };
+            });
+            if (result.events !== "SDK_READY,SDK_GAME_START,AD_SDK_MANAGER_READY,SDK_GAME_PAUSE,STARTED,SDK_REWARDED_WATCH_COMPLETE,SDK_GAME_START" || result.options !== "game" || !result.tag || !/too soon/.test(result.second)) fail(`${name} later game SDK: ${JSON.stringify(result)}`);
+        });
+
+        // A GameDistribution snippet in the page: one copy of the SDK serves the page, the template and a later game SDK,
+        // whoever loads it first. The preroll plays through it, and the snippet hears every event.
+        for (const kind of ["before", "after", "unnamed"]) {
+            await run(`snippet ${kind}`, local + "&gdDuration=300&gdSnippet=" + kind, { gameDistributionMock: true }, async (page, warnings) => {
+                await hidden(page);
+                const state = await read(page);
+                const result = await page.evaluate(async () => {
+                    const snippet = window.snippetEvents.join();
+                    const events = [];
+                    window.GD_OPTIONS = { gameId: "game", onEvent: (event) => events.push(event.name) };
+                    await new Promise((resolve) => setTimeout(resolve, 100));
+                    await window.gdsdk.showAd("rewarded");
+                    return { loads: window.gdsdkLoads, snippet, gameId: window.gdsdkMock.options.gameId, game: events.join() };
+                });
+                if (result.loads !== 1 || state.preroll !== "over" || state.ads !== "show interstitial, open interstitial, close interstitial" || state.started < state.downloaded || result.gameId !== "snippet" || result.snippet !== "SDK_READY,AD_SDK_MANAGER_READY,SDK_GAME_PAUSE,STARTED,SDK_GAME_START" || result.game !== "SDK_READY,AD_SDK_MANAGER_READY,SDK_GAME_PAUSE,STARTED,SDK_REWARDED_WATCH_COMPLETE,SDK_GAME_START" || warnings.length) fail(`${name} snippet ${kind}: ${JSON.stringify({ ...state, ...result })} ${warnings.join("; ")}`);
+            });
+        }
+
+        // An SDK that already runs, or options that no script can intercept, report only to their owner, so the template
+        // leaves the ads to it and loads nothing.
+        for (const kind of ["loaded", "declared"]) {
+            await run(`snippet ${kind}`, local + "&gdDuration=300&gdSnippet=" + kind, {}, async (page) => {
+                await hidden(page);
+                const state = await read(page);
+                const loads = await page.evaluate(() => window.gdsdkLoads);
+                if (loads !== 1 || state.preroll !== "none" || state.ads !== "" || state.started - state.downloaded > 1000) fail(`${name} snippet ${kind}: ${JSON.stringify({ ...state, loads })}`);
+            });
+        }
+
+        // Options that build on the previous ones, or fill in their callback later, neither loop nor lose an event.
+        await run("chained options", local + "&gdDuration=300", {}, async (page) => {
+            await hidden(page);
+            const result = await page.evaluate(async () => {
+                const events = [];
+                const previous = window.GD_OPTIONS;
+                const before = previous.onEvent;
+                window.GD_OPTIONS = { onEvent: (event) => { before(event); events.push("wrapped " + event.name); } };
+                await new Promise((resolve) => setTimeout(resolve, 50));
+                window.GD_OPTIONS = {};
+                window.GD_OPTIONS.onEvent = (event) => events.push("late " + event.name);
+                await new Promise((resolve) => setTimeout(resolve, 50));
+                window.GD_OPTIONS = window.GD_OPTIONS;
+                await new Promise((resolve) => setTimeout(resolve, 50));
+                return events.join();
+            });
+            if (result !== "wrapped SDK_READY,late SDK_READY,late SDK_READY") fail(`${name} chained options: ${result}`);
+        });
+
+        // Every way an ad can fail: the game starts, at once where the failure is known and at the limit otherwise.
+        const failures = [
+            { label: "refused", query: "&gdAd=refuse", within: 1000, warning: /too soon/, ads: "show interstitial" },
+            { label: "SDK error", query: "&gdError=1", within: 1000, warning: /SDK failed/, ads: "" },
+            { label: "SDK blocked", query: "&gdBlocked=1", within: 1000, warning: /did not load/, ads: "none", blocked: true },
+            { label: "never ready", query: "&gdReady=-1&prerollStart=700", atLeast: 600, within: 2000, warning: /no ad within/, ads: "" },
+            { label: "never opens", query: "&gdAd=hang&prerollStart=700", atLeast: 600, within: 2000, warning: /no ad within/, ads: "show interstitial, cancel" },
+            { label: "never ends", query: "&gdAd=stuck&prerollPlay=1500", within: 2500, warning: /did not report its end/, ads: "show interstitial, open interstitial" },
+        ];
+        for (const item of failures) {
+            await run(item.label, local + item.query, { blocked: item.blocked, allow404: item.blocked }, async (page, warnings) => {
+                await hidden(page);
+                const state = await read(page);
+                const waited = state.started - state.downloaded;
+                if (state.preroll !== "over" || state.ads !== item.ads || waited > item.within || waited < (item.atLeast || 0) || state.tag === !!item.blocked) fail(`${name} ${item.label}: waited ${Math.round(waited)} ms ${JSON.stringify(state)}`);
+                // The blocked script fails before the console listener is attached.
+                if (!item.blocked && !warnings.some((warning) => item.warning.test(warning))) fail(`${name} ${item.label}: no warning, got ${warnings.join("; ")}`);
+            });
+        }
+
+        // The live SDK plays ads that send no SDK_GAME_PAUSE: such an ad, longer than the start limit, plays to its end. The
+        // limit starts over at SDK_READY, so a slow SDK does not take time from the ad request.
+        await run("ad without a pause event", local + "&gdNoPause=1&gdDuration=1800&gdReady=900&gdLoad=500&prerollStart=1000", {}, async (page, warnings) => {
+            await hidden(page);
+            const state = await read(page);
+            if (state.ads !== "show interstitial, open interstitial, close interstitial" || warnings.length) fail(`${name} ad without a pause event: ${JSON.stringify(state)} ${warnings.join("; ")}`);
+        });
+
+        // An SDK slower than the start limit still gets its ad while the download runs: the limit counts from the moment
+        // the game is ready.
+        await run("slow download", local + "&speed=500000&gdReady=1500&prerollStart=700&gdDuration=300", {}, async (page) => {
+            await page.waitForFunction(() => window.pageLoader.state() === "hidden", null, { timeout: 30000 });
+            const state = await read(page);
+            if (!/close interstitial/.test(state.ads) || state.started - state.downloaded > 500) fail(`${name} slow download: ${JSON.stringify(state)}`);
+        });
+
+        // Nothing loads without the game ID, outside GameDistribution, or in YouTube mode.
+        for (const [label, query] of [
+            ["no game ID", "mirraPlatform=GameDistribution&stall=100"],
+            ["blank game ID", "GAMEDISTRIBUTION_GAME_ID=%20&mirraPlatform=GameDistribution&stall=100"],
+            ["other page", "GAMEDISTRIBUTION_GAME_ID=0123456789abcdef&stall=100"],
+            ["YouTube", local + "&YOUTUBE_PLAYABLES=true&hideAfter=200"],
+        ]) {
+            await run(label, query, {}, async (page) => {
+                await hidden(page);
+                const state = await read(page);
+                if (state.preroll !== "none" || state.ads !== "none" || state.tag) fail(`${name} ${label}: ${JSON.stringify(state)}`);
+            });
+        }
+
+        // YouTube mode wins over every other portal field: its SDK is the first script, and the page is the same, byte for
+        // byte, as without those fields.
+        for (const value of ["true", "1", "TRUE"]) {
+            const plain = await (await fetch(base + "?YOUTUBE_PLAYABLES=" + value)).text();
+            const filled = await (await fetch(base + "?YOUTUBE_PLAYABLES=" + value + "&GAMEDISTRIBUTION_GAME_ID=0123456789abcdef&CRAZYGAMES_SDK=true")).text();
+            const first = (/<script[^>]*>/i.exec(filled) || [""])[0];
+            if (!first.includes("ytgame-mock.js")) fail(`${name} YouTube ${value}: the first script is ${first}`);
+            if (filled !== plain) fail(`${name} YouTube ${value}: the GameDistribution or CrazyGames field changes the page`);
+        }
+
+        // The portal host itself: the same build served as html5.gamedistribution.com needs no switch.
+        {
+            const context = await browser.newContext({ viewport });
+            const page = await context.newPage();
+            const origin = "https://html5.gamedistribution.com/";
+            await page.route(origin + "**", async (route) => route.fulfill({ response: await route.fetch({ url: base + route.request().url().slice(origin.length) }) }));
+            await page.goto(origin + "?GAMEDISTRIBUTION_GAME_ID=0123456789abcdef&stall=100&gdDuration=300");
+            await hidden(page).catch(() => fail(`${name} portal host: the loader stayed`));
+            const state = await read(page);
+            if (!/close interstitial/.test(state.ads)) fail(`${name} portal host: ${JSON.stringify(state)}`);
+            await page.unrouteAll({ behavior: "ignoreErrors" });
             await context.close();
         }
     },

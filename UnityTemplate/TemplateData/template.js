@@ -669,6 +669,12 @@
         // YouTube: every frame checks the platform pause, from the first frame Unity runs.
         var lifecycle = settings.youtube ? window.playablesLifecycle : null;
         if (lifecycle) unityConfig.preMainLoop = lifecycle.preMainLoop;
+        // GameDistribution: the build downloads behind the preroll, and the engine starts once the ad is over.
+        var preroll = window.dreamsPreroll;
+        if (preroll) {
+            unityConfig.preRun = [preroll.holdEngine];
+            unityConfig.monitorRunDependencies = preroll.watchDependencies;
+        }
 
         // YouTube: the zipped .data and .wasm download first, with the page's own progress, while the loader script loads.
         var prepared = youtube ? youtube.prepareBuild(unity, function (value) { loader.setStage("download", value); }).then(function (entries) {

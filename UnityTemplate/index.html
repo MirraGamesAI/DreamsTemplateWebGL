@@ -14,6 +14,10 @@
 #if typeof CRAZYGAMES_SDK != "undefined" && /^(true|1)$/i.test(String(CRAZYGAMES_SDK)) && !(typeof YOUTUBE_PLAYABLES != "undefined" && /^(true|1)$/i.test(String(YOUTUBE_PLAYABLES)))
     <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
 #endif
+#if typeof GAMEDISTRIBUTION_GAME_ID != "undefined" && String(GAMEDISTRIBUTION_GAME_ID).trim() != "" && !(typeof YOUTUBE_PLAYABLES != "undefined" && /^(true|1)$/i.test(String(YOUTUBE_PLAYABLES)))
+    <!-- Loads the GameDistribution SDK and shows a preroll while the build downloads, on GameDistribution pages only. -->
+    <script src="TemplateData/gamedistribution.js" data-game-id="{{{ String(GAMEDISTRIBUTION_GAME_ID).replace(/[^\w-]/g, "") }}}"></script>
+#endif
     <!-- A frame whose site data is blocked throws on the first storage read, which would stop the engine at start.
          Storage then lives in memory for the session. -->
     <script>
