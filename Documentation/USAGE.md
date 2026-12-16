@@ -55,13 +55,15 @@ Set `CRAZYGAMES_SDK` to `true` to load the CrazyGames SDK v3 as the first script
 
 Set `GAMEDISTRIBUTION_GAME_ID` to the game ID from the GameDistribution developer panel. The template then loads the GameDistribution SDK as soon as the page opens and shows an interstitial over the loading screen, while the build downloads behind it. No game code is needed, and the same build still works on every other portal: the SDK loads only on GameDistribution pages.
 
+With MirraSDK 5.2.11 or newer leave the field empty: a build takes the ID from `Game Id` in the GameDistribution group of the MirraSDK Toolkit. A value in the field wins over the Toolkit.
+
 1. The engine starts after the ad, so no gameplay or sound runs behind it. A build that finished downloading during the ad starts at once.
 2. The game starts without an ad when the SDK is blocked or refuses, when a loaded game has waited 15 seconds for the SDK or 15 more for the ad, or when an ad reports no end for 3 minutes. The browser console names the reason.
 3. MirraSDK and the GameDistribution Unity plugin reuse the loaded SDK and receive the events of their own ads, rewarded ones included. Keep the interstitial on the first press of Play: GameDistribution refuses a second ad that soon, and MirraSDK closes it with `false`.
 4. The ad needs no click. Where the browser blocks sound before the first click, the GameDistribution SDK plays it muted.
 5. The page never holds two copies of the SDK: whoever loads it first loads it for everyone. If GameDistribution's own snippet is also in `index.html`, the preroll plays through that one copy and the snippet receives its events too. Do not add a plain `<script src>` tag of the SDK before the template's script: that copy is already running when the template starts, so there is no preroll, and MirraSDK cannot confirm watched rewarded ads.
 
-GameDistribution's own guide asks for the preroll once the game has loaded, on a Play button. A game that has to follow it to the letter leaves the field empty and shows its first interstitial from the Play button.
+GameDistribution's own guide asks for the preroll once the game has loaded, on a Play button. A game that has to follow it to the letter leaves the field empty, unticks `Preroll During Loading` in the MirraSDK Toolkit, and shows its first interstitial from the Play button.
 
 To test on a local server, open the build with `?mirraPlatform=GameDistribution`, run `gdsdk.openConsole()` in the browser console and press Demo VAST tag: the page reloads and plays a sample ad. Press Revert Vast tag to go back to real requests, which usually return no ad on a local address.
 
