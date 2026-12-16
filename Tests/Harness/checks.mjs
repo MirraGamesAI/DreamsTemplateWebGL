@@ -20,6 +20,28 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
 // The brand D path, the reference for the landed logo, from the geometry sheet.
 const brandD = /var dPath = "([^"]+)"/.exec(fs.readFileSync(new URL("./brand-geometry.html", import.meta.url), "utf8"))[1];
 
+// The version in the first row of the changelog table, the release the template belongs to.
+const newestVersion = /^\| DreamsTemplateWebGL \| (\d+\.\d+\.\d+) \|/m.exec(fs.readFileSync(new URL("../../CHANGELOG.md", import.meta.url), "utf8"))[1];
+
+// Runs in the page: the template version and how the loading screen shows it.
+function readVersionMark() {
+    const style = getComputedStyle(document.body, "::after");
+    const selection = getSelection();
+    selection.selectAllChildren(document.body);
+    const selected = String(selection).trim();
+    selection.removeAllRanges();
+    return {
+        version: document.body.getAttribute("data-dreams-template"),
+        visibility: style.visibility,
+        opacity: parseFloat(style.opacity),
+        width: parseFloat(style.width),
+        right: parseFloat(style.right),
+        bottom: parseFloat(style.bottom),
+        pointerEvents: style.pointerEvents,
+        selected,
+    };
+}
+
 // Opens a scenario and records console errors, page errors and failed requests until the caller is done.
 async function open(browser, url, viewport, options = {}) {
     const contextOptions = { viewport, deviceScaleFactor: options.scale || 1, reducedMotion: options.reducedMotion || "no-preference" };
@@ -249,6 +271,8 @@ async function youtubeStartup({ browser, name, base, fail }) {
 
 const checks = {
     // B1: no visible text, no page scroll, no console error, at desktop and phone sizes.
+    // 1.2.1: the template version is the newest one in CHANGELOG.md, shows faintly in the corner of the loading screen,
+    // cannot be selected or clicked, and leaves with the loader while the attribute stays.
     async shell({ browser, name, base, fail }) {
         for (const viewport of [{ width: 1280, height: 720 }, { width: 375, height: 812 }]) {
             const { context, page, problems } = await open(browser, base + "?hideAfter=-1&stall=600000", viewport);
@@ -262,11 +286,21 @@ const checks = {
             }));
             const label = `${name} ${viewport.width}x${viewport.height}`;
             if (state.text !== "") fail(`${label}: visible text "${state.text}"`);
+            const mark = await page.evaluate(readVersionMark);
+            if (mark.version !== newestVersion) fail(`${label}: data-dreams-template is ${mark.version}, the newest version in CHANGELOG.md is ${newestVersion}`);
+            // The letter alone is under 10 px wide, so the width tells that the number is there.
+            if (mark.visibility !== "visible" || !(mark.opacity > 0.1 && mark.opacity < 0.35) || !(mark.width > 18 && mark.width < 60) || mark.right !== 10 || mark.bottom !== 8 || mark.pointerEvents !== "none" || mark.selected !== "") fail(`${label}: version mark ${JSON.stringify(mark)}`);
             if (state.scrollWidth !== state.width || state.scrollHeight !== state.height) fail(`${label}: page scrolls ${state.scrollWidth}x${state.scrollHeight}`);
             for (const problem of problems) fail(`${label}: ${problem}`);
             await shot(page, `shell-${name}-${viewport.width}x${viewport.height}`);
             await context.close();
         }
+        const { context, page } = await open(browser, base + "?stall=100", { width: 1280, height: 720 });
+        await page.waitForFunction(() => window.pageLoader.state() === "hidden", null, { timeout: 15000 });
+        await page.waitForTimeout(100);
+        const mark = await page.evaluate(readVersionMark);
+        if (mark.visibility !== "hidden" || mark.opacity !== 0 || mark.version !== newestVersion) fail(`${name} running game: version mark ${JSON.stringify(mark)}`);
+        await context.close();
     },
 
     // B2: the icon pattern reaches all four corners at every size and after swaps, the layers cover the viewport, and

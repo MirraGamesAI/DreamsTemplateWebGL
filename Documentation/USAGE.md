@@ -69,6 +69,12 @@ To test on a local server, open the build with `?mirraPlatform=GameDistribution`
 
 The Dreams logo is shown by default. Set `SHOW_LOGO` to `false` where a portal allows no studio logo on the loading screen; the bar then sits in the center.
 
+### Template version
+
+The loading screen shows the template version faintly in its bottom right corner, such as `T1.2.1`: T stands for the template, so it is not taken for the version of the game. It cannot be selected or clicked and leaves with the loading screen.
+
+Once the game runs, the version is still in the page: run `document.body.dataset.dreamsTemplate` in the browser console, or look for `data-dreams-template` in the `index.html` of a build. Templates before 1.2.1 have no such attribute.
+
 ### Moving from the earlier templates
 
 1. MirraGamesTemplate: select DreamsTemplate instead. Every variable keeps its name and meaning; `SHOW_DIAGNOSTICS` is ignored, and the diagnostics overlay, PWA manifest and PNG images are gone.

@@ -55,6 +55,30 @@ svg, canvas, img {
     display: none !important;
 }
 
+/* The template version in the corner of the loading screen, so a screenshot tells which template a build uses. It is
+   generated content: never selected, copied or found by a page search. The second line, for browsers that know it, also
+   keeps it from screen readers. */
+body::after {
+    content: "T" attr(data-dreams-template);
+    content: "T" attr(data-dreams-template) / "";
+    position: fixed;
+    right: calc(10px + var(--dreams-safe-right));
+    bottom: calc(8px + var(--dreams-safe-bottom));
+    z-index: 2;
+    color: #FFFFFF;
+    font: 500 10px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    opacity: 0.22;
+    pointer-events: none;
+    transition: opacity 0.4s ease, visibility 0s linear 0.4s;
+}
+
+.dreams-game-visible body::after {
+    visibility: hidden;
+    opacity: 0;
+}
+
 #dreams-sprite {
     position: absolute;
     width: 0;
