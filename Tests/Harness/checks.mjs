@@ -54,7 +54,16 @@ async function open(browser, url, viewport, options = {}) {
     page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
     page.on("requestfailed", (request) => problems.push(`requestfailed: ${request.url()}`));
     page.on("response", (response) => { if (response.status() >= 400 && !options.allow404) problems.push(`http ${response.status()}: ${response.url()}`); });
-    if (options.gameDistributionMock) await page.route("https://html5.api.gamedistribution.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: fs.readFileSync(new URL("./gdsdk-mock.js", import.meta.url), "utf8") }));
+    // The SDK arrives after the scripts of the page, as from the network: a copy that runs before the template's script
+    // is another case, the snippet kind "loaded".
+    if (options.gameDistributionMock) {
+        const answer = async (route) => {
+            await new Promise((resolve) => setTimeout(resolve, 400));
+            await route.fulfill({ contentType: "text/javascript", body: fs.readFileSync(new URL("./gdsdk-mock.js", import.meta.url), "utf8") });
+        };
+        await page.route("https://html5.api.gamedistribution.com/**", answer);
+        await page.route("**/Harness/gdsdk-mock.js", answer);
+    }
     await page.goto(url, { waitUntil: "load" });
     return { context, page, problems };
 }
