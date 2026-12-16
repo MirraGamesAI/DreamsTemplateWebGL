@@ -4,7 +4,7 @@ One Dreams-branded Unity WebGL template for every portal, from Unity 2022.3 LTS 
 
 ![The plain loading screen: the Dreams logo assembles over the dots, the bar fills and the game starts](Documentation/Media/preview.gif)
 
-A calm, text-free loading screen: the Dreams logo assembles as its star flies in, a faint halftone of dots grows toward the bottom of the dark theme, and a bar in the logo colors shows the progress and stays visibly alive during long engine starts. The page adapts to every resize and rotation in the same frame and passes the template-owned items of the WebGL publishing checklist. YouTube Playables, CrazyGames and a GameDistribution preroll are one setting each.
+A calm, wordless loading screen: the Dreams logo assembles as its star flies in, a faint halftone of dots grows toward the bottom of the dark theme, and a bar in the logo colors shows the progress and stays visibly alive during long engine starts. The page adapts to every resize and rotation in the same frame and passes the template-owned items of the WebGL publishing checklist. YouTube Playables, CrazyGames and a GameDistribution preroll are one setting each.
 
 ![The same loader over a scene from Soccer Dash: the goal slides one way while the ball grows and slides the other](Documentation/Media/preview-soccer-dash.gif)
 
@@ -21,12 +21,13 @@ A game can add its own moving scene: a background and a foreground image behind 
 7. No scroll, zoom, selection or popups
 8. Survives blocked storage and failed SDKs
 9. 20 KB gzip, no animation after load
+10. Template version readable in every build
 
 Detailed about variables - see [VARIABLES.md](Documentation/VARIABLES.md), in Russian [VARIABLES-russian.md](Documentation/VARIABLES-russian.md). Detailed about the parallax scene - see [PARALLAX.md](Documentation/PARALLAX.md), in Russian [PARALLAX-russian.md](Documentation/PARALLAX-russian.md).
 
 ### Performance
 
-The page a universal build requests from the template is 66 KB, or 20 KB with gzip: `index.html` with inline icons, one stylesheet, one script and the favicon. YouTube mode adds 8 KB gzip, and a 3 KB decoder only on browsers without `deflate-raw`; a GameDistribution game ID adds 3 KB. Animations use only `transform` and `opacity`, with no per-frame script; the first paint takes about 0.35 s, no long task comes from the template, and no animation runs after the loader leaves.
+The page a universal build requests from the template is 67 KB, or 20 KB with gzip: `index.html` with inline icons, one stylesheet, one script and the favicon. YouTube mode adds 8 KB gzip, and a 3 KB decoder only on browsers without `deflate-raw`; a GameDistribution game ID adds 3 KB. Animations use only `transform` and `opacity`, with no per-frame script; the first paint takes about 0.35 s, no long task comes from the template, and no animation runs after the loader leaves.
 
 Measured on Windows 11 with local builds: 1.7 to 3.5 s from opening the page to a running scene, in Chrome, Firefox and WebKit, on Unity 2022.3 to 6.6.
 

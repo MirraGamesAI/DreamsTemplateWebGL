@@ -13,7 +13,7 @@ node Tests/Harness/checks.mjs shell background logo cutout progress liveness boo
 
 | Check | Covers |
 | --- | --- |
-| `shell`, `background`, `logo`, `cutout` | Page structure, the still dot grid, logo and the comet intro landing exactly on the brand icon |
+| `shell`, `background`, `logo`, `cutout` | Page structure, the still dot grid, logo and the comet intro landing exactly on the brand icon; the template version matches the newest one in `CHANGELOG.md` and shows only on the loading screen |
 | `progress`, `liveness` | Monotonic bar, stall creep, waits, failures, a 304 cache revalidation, safety timeout, the glow beat during stalls |
 | `boot` | Template variables in Unity's config, engine notices as warnings, error handling, the alert guard |
 | `guards` | No scroll, zoom, selection, drag or context menu; text fields and Escape keep their defaults |

@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | `YOUTUBE_PLAYABLES` | выключено | Режим YouTube Playables: YouTube SDK загружается первым скриптом, `.data` и `.wasm` загружаются из `<file>.zip`, действуют правила YouTube о паузе, звуке и жизненном цикле, а экран загрузки ждет `gameReady` |
 | `CRAZYGAMES_SDK` | выключено | Загружает CrazyGames SDK v3 первым скриптом. Игнорируется, если включен `YOUTUBE_PLAYABLES` |
-| `GAMEDISTRIBUTION_GAME_ID` | нет | ID игры из панели разработчика GameDistribution. На страницах GameDistribution межстраничная реклама идет, пока скачивается сборка, подробнее в [USAGE-russian.md](USAGE-russian.md). Другие страницы его не используют. Игнорируется, если включен `YOUTUBE_PLAYABLES` |
+| `GAMEDISTRIBUTION_GAME_ID` | нет, а с MirraSDK 5.2.11 и новее `Game Id` из Toolkit | ID игры из панели разработчика GameDistribution. На страницах GameDistribution межстраничная реклама идет, пока скачивается сборка, подробнее в [USAGE-russian.md](USAGE-russian.md). Другие страницы его не используют. Игнорируется, если включен `YOUTUBE_PLAYABLES` |
 | `SHOW_LOGO` | показан | `false` скрывает логотип Dreams, а полоса прогресса переходит в центр экрана |
 | `LOADER_WAITS_FOR_GAME` | выключено | Экран загрузки остается, пока игра не вызовет `window.pageLoader.hide()`, а прогресс контента берется из `setContentProgress` |
 | `PAGE_TITLE` | Product Name | Заголовок страницы |

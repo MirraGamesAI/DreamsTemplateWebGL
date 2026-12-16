@@ -4,8 +4,12 @@
 // run a subset.
 import { chromium, webkit, firefox } from "playwright-core";
 
+// Chrome 159 divides the size of a cross-site frame by an emulated pixel ratio, even for an empty page; a real
+// high-resolution screen is not affected. Frames in the process of their page keep their size.
+const sameProcessFrames = ["--disable-features=IsolateOrigins,site-per-process", "--disable-site-isolation-trials"];
+
 const engines = {
-    chromium: () => chromium.launch({ channel: "chrome" }),
+    chromium: () => chromium.launch({ channel: "chrome", args: sameProcessFrames }),
     webkit: () => webkit.launch(),
     firefox: () => firefox.launch({ channel: "moz-firefox" }),
 };
